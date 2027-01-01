@@ -16,7 +16,8 @@ fn assemble(home: str, sheet: str, app: str, skin: str) -> str {
     let script = part(home, "<script>", "</script>")
     let dark = part(sheet, ":root{", "}")
     let light = part(sheet, "html[data-theme=light]{", "}")
-    let controls = part(sheet, "#mode{", ".layout,.reading{")
+    // The top-level rule starts a line. Nested media queries repeat #mode.
+    let controls = part(sheet, "\n#mode{", ".layout,.reading{")
     if !mode.contains("radiogroup") || !script.contains("bloody-solutions.docs.colour") { return "" }
     if !controls.contains("#mode input:checked") || icons == "" || dark == "" || light == "" || skin == "" { return "" }
     let old = part(app, "<script>", "</script>")
