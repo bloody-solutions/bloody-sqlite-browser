@@ -1,8 +1,27 @@
 # bloody-sqlite-browser
 
-Browse local SQLite files in a native desktop app written in [Blood](https://github.com/anomalyco/blood). The window, SQL editor, table grid and database calls all use Blood. The client imports the [bloody-sqlite library](https://github.com/bloody-solutions/bloody-sqlite) directly.
+Browse SQLite files on Linux, macOS or offline in a browser. Both clients use the same [Blood database library](https://github.com/bloody-solutions/bloody-sqlite) and Blood's bsqlite engine.
 
-## Open a database
+## Choose a download
+
+Get [v0.2.0](https://github.com/bloody-solutions/bloody-sqlite-browser/releases/tag/v0.2.0). Existing databases need no migration.
+
+| Target | File | How to start |
+| --- | --- | --- |
+| Linux x86-64 | `bloody-sqlite-browser-v0.2.0-linux-x64.tar.gz` | Extract the whole archive. Keep the executable beside its lib directory. Run `./bloody-sqlite-browser` in a graphical session with Vulkan. |
+| macOS arm64 | `bloody-sqlite-browser-0.2.0-macos-arm64.tar.gz` | Extract and run `./bloody-sqlite-browser` in Terminal. The binary is unnotarised. |
+| WebAssembly, any host OS or CPU | `bloody-sqlite-browser-0.2.0-web-wasm32.html` | Download the HTML and open it in a current Chromium browser. It works offline. |
+
+The standalone HTML already contains the WASM module. The separate `.wasm` file is for developers. See [runtime.mjs](web/runtime.mjs) for the internal host adapter. It passes files, input, time and random bytes to Blood. Blood runs SQL, manages database snapshots and renders the result grid.
+
+## Use the web app
+
+- Try the sample database or choose **Open file**. Use a checkpointed SQLite file up to 32 MiB. Close other writers first. The web app cannot import a separate WAL file.
+- Choose a table or view to browse 50 rows at a time. Click a cell to read its full value. **Schema** lists definitions. The sidebar lists the first 1,000 objects.
+- **Run read-only** or Ctrl/Cmd+Enter runs one statement and shows up to 500 rows. Use **Run on copy** to allow changes after confirmation.
+- **Download copy** saves your edits as a separate database. Your original stays unchanged. Closing or refreshing the page discards the in-memory copy.
+
+## Use the desktop app
 
 Pass a database path at launch or paste a path into the toolbar and choose **Open read-only**. Filter the sidebar to find a table or view. **Data** shows 50 rows per page. Select a cell to inspect up to 16 KiB. **Schema** shows the SQL definition.
 
@@ -27,12 +46,12 @@ blood build --release -o ./bloody-sqlite-browser
 ./bloody-sqlite-browser notes.db
 ```
 
-[GitHub Actions](https://github.com/bloody-solutions/bloody-sqlite-browser/actions/workflows/check.yml) checks macOS and Linux. Successful macOS jobs include a command-line executable for Apple Silicon. Extract the ZIP and the enclosed tar archive before launching it. The build is unnotarised.
+Build hosts are macOS 15 arm64 and Ubuntu 24.04 x86-64. [CI](.github/workflows/packages.yml) builds the Linux package with the organisation's pinned renderer setup. Run `make -j2 check` for desktop checks. Install sqlite3 for [benchmarks](BENCHMARKS.md).
 
-## Version and platforms
+For the web build on Ubuntu, use Node 24, npm, Clang and LLD 19, sqlite3 and Google Chrome. Put `/usr/lib/llvm-19/bin` on PATH. Set `CHROME` if the Chrome executable is elsewhere. Run `make web` to compile the module, test it offline in Chromium and package the HTML.
 
-The desktop app uses SemVer 0.1.0. Its release target is macOS arm64. CI builds and tests on macOS 15 arm64 and Ubuntu 24.04 x86-64. Linux is a headless test host. Run `make -j2 check` with Make and the tools above. Install sqlite3 for [benchmarks](BENCHMARKS.md).
+## Public interface
 
-- The public CLI is `bloody-sqlite-browser [DB]` or `bloody-sqlite-browser --version`. The optional path opens read-only. The app exports no library API.
+- The desktop CLI is `bloody-sqlite-browser [DB]` or `bloody-sqlite-browser --version`. The optional path opens read-only. The app exports no public library API.
 - `--bench DB SQL` is a test hook for the SQL pane. It prints simple rows as TSV and refuses truncated results.
-- For a release, tag a tested commit with `v` and the manifest version. CI tests both hosts and checks the tag, binary version and architecture before publishing the macOS archive. Never move a published tag.
+- Both clients follow SemVer. Release builds require matching manifest versions and tests on every target. Never move a published tag.
