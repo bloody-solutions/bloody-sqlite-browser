@@ -1,0 +1,85 @@
+namespace sqlite_docs
+
+// Keep the docs readable without JavaScript and load the WASM app only on request.
+fn panel() -> str {
+    r#"<style>
+#try-sql{padding-top:24px}
+#try-sql .launch{display:flex;align-items:center;gap:14px 22px;flex-wrap:wrap}
+#try-sql button{background:#b6112b;color:#fff4e5;border:0;border-radius:5px;line-height:1.5;padding:11px 20px;cursor:pointer;font-family:inherit;font-weight:700;font-size:16px}
+#try-sql button:hover{background:#940d21}
+#try-sql a{color:var(--red);font-weight:650;text-decoration:underline;text-underline-offset:4px}
+#try-sql p{color:var(--muted);font-size:15px;flex:1 1 270px}
+#live-sql{width:100%;height:clamp(650px,82vh,930px);margin-top:16px;border:1px solid var(--line);border-radius:8px;box-shadow:0 12px 30px var(--shadow)}
+@media(max-width:740px){#live-sql{height:980px}}
+</style>
+<section class="wide" id="try-sql" aria-label="SQL playground">
+<div class="launch"><button hidden type="button" aria-expanded="false" aria-controls="live-sql">Try SQL here</button>
+<p>Explore four books or open your own SQLite file. Queries and files stay on your device.</p>
+<a href="play/" target="_blank" rel="noopener">Open in a new tab ↗</a></div>
+<iframe id="live-sql" hidden title="Bloody SQLite playground"></iframe>
+<noscript>Enable JavaScript to run the WebAssembly app.</noscript>
+</section>
+<script>
+(() => {
+  const button = document.querySelector('#try-sql button')
+  const frame = document.getElementById('live-sql')
+  button.hidden = false
+  button.onclick = () => {
+    if (!frame.hasAttribute('src')) frame.src = 'play/'
+    frame.hidden = !frame.hidden
+    button.setAttribute('aria-expanded', String(!frame.hidden))
+    button.textContent = frame.hidden ? 'Try SQL here' : 'Hide playground'
+    if (!frame.hidden) button.scrollIntoView({block:'start'})
+  }
+})()
+</script>"#
+}
+
+// URLs may select a fixed example. Only a user action can run a statement.
+fn presets() -> str {
+    r#"<script>
+(() => {
+  const editor = document.getElementById('sql')
+  const menu = document.createElement('select')
+  menu.setAttribute('aria-label','Load SQL example')
+  menu.add(new Option('Load example…',''))
+  const examples = new Map([
+    ['books', ['All books', editor.value]],
+    ['recent', ['Since 2000', 'SELECT title, year FROM books WHERE year >= 2000 ORDER BY year;']],
+    ['count', ['Count books', 'SELECT count(*) AS total FROM books;']],
+    ['answer', ['Six times seven', 'SELECT 6 * 7;']],
+    ['notes', ['Create notes', 'CREATE TABLE notes(id INTEGER PRIMARY KEY, title TEXT NOT NULL);']]
+  ])
+  for (const [id,[label]] of examples) menu.add(new Option(label,id))
+  function load(id) { if (examples.has(id)) editor.value = examples.get(id)[1] }
+  menu.onchange = () => { load(menu.value); menu.value = ''; editor.focus() }
+  document.querySelector('.bar label').after(menu)
+  load(new URLSearchParams(location.search).get('example'))
+  if (window === window.top) {
+    const back = document.createElement('a')
+    back.href = '../'
+    back.textContent = 'Docs'
+    back.style.color = 'var(--red)'
+    document.querySelector('nav').prepend(back)
+  }
+})()
+</script>"#
+}
+
+pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio } {
+    let home = std.sys.Fs.read_text("_site/index.html") ?? ""
+    let app = std.sys.Fs.read_text(".build/released.html") ?? ""
+    let marker = "<div class=\"wide layout\">"
+    if !home.contains(marker) || !app.contains("</html>") || !app.contains("id=engine") {
+        std.sys.Stdio.eprintln("Unexpected Press layout or SQLite WebAssembly package.")
+        return 1
+    }
+    let index = home.replace(marker, "${panel()}$marker")
+    let client = app.replace("</html>", "${presets()}</html>")
+    try {
+        std.sys.Fs.make_dir_all("_site/play")?
+        std.sys.Fs.write_atomic("_site/play/index.html", client)?
+        std.sys.Fs.write_atomic("_site/index.html", index)?
+    } catch { _ => { std.sys.Stdio.eprintln("Could not write the playground."); return 1 } }
+    0
+}
