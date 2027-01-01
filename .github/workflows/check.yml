@@ -1,0 +1,51 @@
+name: CI
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Set up Clang for Linux headless checks
+        if: runner.os == 'Linux'
+        run: |
+          if ! command -v clang-19; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends clang-19
+          fi
+          echo 'BLOOD_CC=/usr/bin/clang-19' >> "$GITHUB_ENV"
+      - uses: anomalyco/blood/.github/actions/setup-blood@c28f09053cb2fdabfd3bd6ee6aa8222ad3614309
+        with:
+          cache-packages: true
+      - name: Check packages
+        run: |
+          blood pkg lock
+          blood check
+      - name: Test the interface and database together
+        run: blood test --engine native
+      - name: Build native desktop client
+        run: blood build --release -o ./bloody-sqlite-browser
+      - name: Package Apple Silicon build
+        if: runner.os == 'macOS'
+        run: tar -czf bloody-sqlite-browser-macos-arm64.tar.gz bloody-sqlite-browser
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: runner.os == 'macOS'
+        with:
+          name: bloody-sqlite-browser-macos-arm64
+          path: bloody-sqlite-browser-macos-arm64.tar.gz
+          if-no-files-found: error
