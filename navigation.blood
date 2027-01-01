@@ -1,0 +1,69 @@
+namespace bloody_sqlite_browser
+
+fn toolbar(b: Browser, mut v: ui.View<Action>, p: Paint) {
+    v.row("toolbar", ui.Box {
+        align: .Center, gap: 10.0, pad: ui.Insets.xy(18.0, 14.0), style: p.panel
+    }) { mut v =>
+        v.rect("mark", ui.Box { w: .Fixed(5.0), h: .Fixed(23.0), style: p.rule })
+        v.text("brand", "Bloody SQLite", p.title)
+        v.field("path", "Path to a local database", b.path, ui.FieldSpec { style: p.field },
+            |move value| .Path(move value))
+        v.button_styled("open", "Open read-only", p.primary, .Open(false))
+        v.button_styled("write", "Open writable / create", p.button, .Open(true))
+    }
+}
+
+fn welcome(b: Browser, mut v: ui.View<Action>, p: Paint) {
+    v.col("welcome", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
+        v.col("content", ui.Box { w: .Fixed(540.0), gap: 15.0 }) { mut v =>
+            v.text("step", "LOCAL DATABASE", p.accent)
+            v.text("title", "Open a SQLite file", p.title)
+            v.text_box("hint", "Paste a file path above and choose Open read-only to inspect tables, views and their SQL definitions.", .Fill, .Hug, p.body)
+            v.text_box("new", "For a new database, enter a new path and choose Open writable / create. Run CREATE TABLE in the SQL editor to save it.", .Fill, .Hug, p.body)
+            if b.schema.error != "" { v.text_box("error", b.schema.error, .Fill, .Hug, p.accent) }
+        }
+    }
+}
+
+fn sidebar(b: Browser, mut v: ui.View<Action>, p: Paint) {
+    let end = std.num.min<u64>(b.first + OBJECTS, b.matches.len())
+    v.col("sidebar", ui.Box {
+        w: .Fixed(225.0), h: .Fill, gap: 12.0, pad: ui.Insets.xy(12.0, 16.0), style: p.panel
+    }) { mut v =>
+        v.row("top", ui.Box { align: .Center }) { mut v =>
+            v.text("label", "TABLES & VIEWS", p.muted)
+            v.space()
+            v.text("count", "${b.matches.len()}", p.heading)
+        }
+        v.field("filter", "Filter by name", b.filter, ui.FieldSpec { style: p.field },
+            |move value| .Filter(move value))
+        v.scroll("objects-${b.first}", ui.Box { h: .Fill, gap: 3.0 }) { mut v =>
+            if end == 0 {
+                let message = if b.schema.rows.len() == 0 { "No objects yet" } else { "No matches" }
+                v.text("empty", message, p.muted)
+            }
+            for i in b.first..end {
+                let id = b.matches[i]
+                let current = id == b.selected && !(b.tab is .Sql)
+                let row = if current { p.current } else { p.entry }
+                v.row_ix(id, ui.Box { style: row, gap: 8.0, align: .Center }) { mut v =>
+                    v.on_click(.Select(id))
+                    let kind = if b.schema.rows[id][1] == "view" { "V" } else { "T" }
+                    v.text("kind", kind, p.muted)
+                    let ink = if current { p.accent } else { p.body }
+                    v.text_box("name", preview(b.schema.rows[id][0], 24), .Fill, .Fixed(20.0), ink)
+                }
+            }
+        }
+        if b.matches.len() > OBJECTS {
+            v.row("pages", ui.Box { gap: 6.0 }) { mut v =>
+                if b.first > 0 { v.button_styled("prev", "Previous", p.button, .Objects(b.first - OBJECTS)) }
+                v.space()
+                if end < b.matches.len() { v.button_styled("next", "Next", p.button, .Objects(end)) }
+            }
+        }
+        if b.schema.more { v.text("limit", "Catalogue truncated", p.accent) }
+        if b.writable { v.text("mode", "Write access enabled", p.accent) }
+        else { v.text("mode", "Read-only", p.muted) }
+    }
+}
