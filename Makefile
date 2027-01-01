@@ -58,4 +58,13 @@ web: web-test
 	bash measure.sh web ./web/query.mjs $(VERSION)
 
 linux-smoke:
-	xvfb-run -a bash -ec '"$(APP)" & pid=$$!; trap "kill $$pid || true" EXIT; timeout 30 xdotool search --sync --onlyvisible --name "^Bloody SQLite Browser$$"; kill -0 $$pid'
+	xvfb-run -a bash -ec '\
+	  "$(APP)" & pid=$$!; trap "kill $$pid || true" EXIT; \
+	  win=$$(timeout 30 xdotool search --sync --onlyvisible --name "^Bloody SQLite Browser$$" | head -1); \
+	  test -n "$$win"; \
+	  for i in {1..60}; do \
+	    kill -0 $$pid; \
+	    colours=$$(import -window "$$win" -format %k info: || echo 0); \
+	    if (( colours > 16 )); then echo "Rendered $$colours colours"; exit 0; fi; \
+	    sleep 0.5; \
+	  done; exit 1'
