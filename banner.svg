@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 216" role="img" aria-labelledby="title">
+  <title id="title">Bloody SQLite Browser. Desktop and WebAssembly.</title>
+  <defs>
+    <radialGradient id="beam" cx="82%" cy="50%" r="68%"><stop stop-color="#680415"/><stop offset="1" stop-color="#0c090b"/></radialGradient>
+    <g id="stack" stroke-width="6" stroke-linejoin="round">
+      <path d="M0 0v92c0 31 146 31 146 0V0Z" fill="#13090c"/>
+      <path d="M0 32c0 31 146 31 146 0M0 63c0 31 146 31 146 0" fill="none"/>
+      <ellipse cx="73" cy="0" rx="73" ry="23" fill="#160c10"/>
+    </g>
+  </defs>
+  <rect width="1100" height="216" fill="url(#beam)"/>
+  <path d="M0 0h12v216H0zM1054 0h46v216h-46z" fill="#bc0c2b"/>
+  <g font-family="Arial, sans-serif" font-weight="900">
+    <text x="52" y="60" font-size="24" letter-spacing="9" fill="#ff455e">BLOODY</text>
+    <text x="55" y="144" font-size="79" letter-spacing="-3" fill="#050204">SQLite Browser</text>
+    <text x="49" y="138" font-size="79" letter-spacing="-3" fill="#fff2dc">SQLite Browser</text>
+    <text x="52" y="184" font-size="17" letter-spacing="4" fill="#f2d8ca">DESKTOP  /  WEBASSEMBLY</text>
+  </g>
+  <g transform="translate(824 57) rotate(-8 73 46)">
+    <use href="#stack" transform="translate(12 9)" stroke="#150209"/>
+    <use href="#stack" stroke="#ffebd4"/>
+    <path d="M106 68Q78 103 85 115a24 24 0 0 0 44-5Q130 101 106 68" fill="#db0f32" stroke="#14070a" stroke-width="5"/>
+  </g>
+</svg>

@@ -1,0 +1,82 @@
+namespace bloody_sqlite_browser
+
+struct Appearance {
+    mode: str = "System"
+    folder: str = ""
+    dark: bool = false
+    refresh: bool = true
+}
+
+fn load_mode(folder: str) -> str needs { std.sys.Fs } {
+    let data = try { std.sys.Fs.read_regular_bounded_nofollow("$folder/theme", 64)? }
+        catch { _ => return "System" }
+    let name = data.to_str() ?? ""
+    if name == "Light" || name == "Dark" { name.clone() } else { "System" }
+}
+
+fn cycle_theme(mut a: Appearance) needs { std.sys.Fs, std.sys.Stdio } {
+    a.mode = if a.mode == "System" { "Dark" } else if a.mode == "Dark" { "Light" } else { "System" }
+    a.refresh = true
+    if a.folder == "" { return }
+    try {
+        std.sys.Fs.make_dir_all(a.folder)?
+        std.sys.Fs.write_atomic("${a.folder}/theme", a.mode)?
+    } catch { _ => std.sys.Stdio.eprintln("Could not save the theme preference.") }
+}
+
+fn appearance_read(program: str, args: Vec<str>) -> str needs { std.sys.Process } {
+    let cmd = std.sys.command(program)
+    for arg in args { std.sys.arg(mut cmd, arg.clone()) }
+    std.sys.timeout(mut cmd, 150_000_000u64)
+    let output = try { std.sys.Process.run(cmd)? } catch { _ => return "" }
+    output.stdout.trim().lower()
+}
+
+fn system_dark() -> bool needs { std.sys.Process } {
+    if std.os.macos() {
+        return appearance_read("/usr/bin/defaults", ["read", "-g", "AppleInterfaceStyle"]) == "dark"
+    }
+    let result = appearance_read("/usr/bin/gdbus", [
+        "call", "--session", "--dest", "org.freedesktop.portal.Desktop",
+        "--object-path", "/org/freedesktop/portal/desktop",
+        "--method", "org.freedesktop.portal.Settings.Read", "org.freedesktop.appearance", "color-scheme"
+    ])
+    if result.contains("uint32") { return result.contains("uint32 1") }
+    let answer = appearance_read("/usr/bin/gsettings", ["get", "org.gnome.desktop.interface", "color-scheme"])
+    answer.contains("prefer-dark")
+}
+
+fn apply_mode(mut a: Appearance, os_dark: bool) -> bool {
+    a.refresh = false
+    let dark = a.mode == "Dark" || (a.mode == "System" && os_dark)
+    if a.dark == dark { return false }
+    a.dark = dark
+    true
+}
+
+fn update_theme(mut a: Appearance) -> bool needs { std.sys.Process } {
+    if !a.refresh { return false }
+    let dark = a.mode == "System" && system_dark()
+    apply_mode(mut a, dark)
+}
+
+test "follow system changes, persist explicit choices and restore system mode" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        let .Some(b) = new_browser() else { assert false; return }
+        b.appearance.folder = "/prefs"
+        assert load_mode("/prefs") == "System"
+        assert apply_mode(mut b.appearance, true) && b.appearance.dark
+        assert apply_mode(mut b.appearance, false) && !b.appearance.dark
+        cycle_theme(mut b.appearance)
+        assert load_mode("/prefs") == "Dark"
+        assert apply_mode(mut b.appearance, false) && b.appearance.dark
+        assert !apply_mode(mut b.appearance, true) && render_frame(b) > 0
+        cycle_theme(mut b.appearance)
+        assert load_mode("/prefs") == "Light"
+        assert apply_mode(mut b.appearance, true) && !b.appearance.dark
+        assert !apply_mode(mut b.appearance, false) && render_frame(b) > 0
+        cycle_theme(mut b.appearance)
+        assert load_mode("/prefs") == "System"
+        assert apply_mode(mut b.appearance, true)
+    }
+}

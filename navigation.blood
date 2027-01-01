@@ -10,6 +10,7 @@ fn toolbar(b: Browser, mut v: ui.View<Action>, p: Paint) {
             |move value| .Path(move value))
         v.button_styled("open", "Open read-only", p.primary, .Open(false))
         v.button_styled("write", "Open writable / create", p.button, .Open(true))
+        v.button_styled("theme", "Theme · ${b.appearance.mode}", p.button, .CycleTheme)
     }
 }
 

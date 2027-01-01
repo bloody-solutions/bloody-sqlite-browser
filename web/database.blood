@@ -1,0 +1,67 @@
+namespace sqlite_web
+
+const CATALOGUE: str = "SELECT name, type, sql FROM sqlite_schema WHERE type IN ('table','view') AND name NOT GLOB 'sqlite_*' ORDER BY name LIMIT 1001"
+
+struct Client {
+    image: Vec<u8> = []
+    name: str = ""
+    offset: u64 = 0
+    reply: std.bytes.Bytes = std.bytes.Bytes.new()
+}
+
+// A fresh connection isolates each statement. Only replace the snapshot on success.
+fn query(image: [u8], sql: str, write: bool, seed: [u8], limit: u64) -> (bloody_db.Table, Vec<u8>)
+    needs { std.sys.Fs, std.sys.Clock } fails { bsqlite.Error } {
+    if seed.len != 48 { fail bsqlite.Error.Usage }
+    let key: [u8; 16] = [0u8; 16]
+    let rng: [u8; 32] = [0u8; 32]
+    let _ = std.slice.copy_bytes(mut key, seed[0..16])
+    let _ = std.slice.copy_bytes(mut rng, seed[16..48])
+    let access: bsqlite.Access = if write { .Exclusive } else { .Reader }
+    let db = bsqlite.Database.open_memory_with_key(image, access, std.crypto.SipKey.from_bytes(key))?
+    defer bsqlite.Database.close(move db)
+    db.set_random_seed(rng)?
+    if write { let _ = db.exec("PRAGMA foreign_keys = ON")? }
+    let rows = bloody_db.run(mut db, sql, [], limit)?
+    if db.is_in_transaction() { fail bsqlite.Error.Transaction }
+    let next: Vec<u8> = if write { db.export_bytes()? } else { [] }
+    if next.len() > 33554432 { fail bsqlite.Error.ResourceLimit }
+    (move rows, move next)
+}
+
+fn handle(mut c: Client, op: str, arg: [u8], seed: [u8])
+    needs { std.sys.Fs, std.sys.Clock } fails { bsqlite.Error } {
+    if op == "save" { c.reply.push_bytes(c.image.view_of()); return }
+    if op == "open" {
+        if arg.len == 0 || arg.len > 33554432 { fail bsqlite.Error.Usage }
+        let _ = query(arg, CATALOGUE, false, seed, 1000)?
+        c.image = []
+        c.image.push_bytes(arg)
+    }
+    if op == "new" || op == "demo" {
+        let setup = if op == "new" { "PRAGMA user_version = 1" } else {
+            "CREATE TABLE books(id INTEGER PRIMARY KEY, title TEXT, author TEXT, year INTEGER)"
+        }
+        let (_, img) = query([], setup, true, seed, 0)?
+        if op == "demo" {
+            let insert = "INSERT INTO books VALUES(1,'Dubliners','James Joyce',1914),(2,'The Country Girls','Edna O''Brien',1960),(3,'Milkman','Anna Burns',2018),(4,'Small Things Like These','Claire Keegan',2021)"
+            let (_, sample) = query(img.view_of(), insert, true, seed, 0)?
+            c.image = move sample
+        } else { c.image = move img }
+    }
+    let text = if op == "open" { "" } else { std.text.from_utf8_slice(arg) ?? "" }
+    let name = if op == "table" { text.clone() } else if op == "demo" { "books" }
+        else if op == "next" || op == "prev" { c.name.clone() } else { "" }
+    let offset = if op == "next" { c.offset + 50 } else if op == "prev" && c.offset >= 50 { c.offset - 50 } else { 0u64 }
+    let sql = if name != "" { "SELECT * FROM ${bloody_db.identifier(name)} LIMIT 51 OFFSET $offset" }
+        else if op == "read" || op == "write" || op == "bench" { text.clone() } else { CATALOGUE.clone() }
+    let (result, updated) = query(c.image.view_of(), sql, op == "write", seed, if name == "" { 500 } else { 50 })?
+    if op == "bench" { tsv(mut c.reply, result); return }
+    let (schema, _) = if op == "write" {
+        query(updated.view_of(), CATALOGUE, false, seed, 1000)?
+    } else { query(c.image.view_of(), CATALOGUE, false, seed, 1000)? }
+    if op == "write" { c.image = move updated }
+    c.name = move name
+    c.offset = offset
+    render(mut c.reply, schema, result, c.name, offset, op)
+}

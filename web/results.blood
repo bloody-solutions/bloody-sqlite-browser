@@ -1,0 +1,79 @@
+namespace sqlite_web
+
+// Database values only enter text nodes. All attributes are static.
+fn esc(s: str) -> str {
+    let clean = std.text.replace(s, "&", "&amp;")
+    let left = std.text.replace(clean, "<", "&lt;")
+    std.text.replace(left, ">", "&gt;")
+}
+
+fn tsv(mut out: std.bytes.Bytes, result: bloody_db.Table) {
+    if result.more { return }
+    for row in result.rows {
+        for i in 0u64..row.len() {
+            if i > 0 { out.push_str("\t") }
+            out.push_str(bloody_db.display(row[i], ""))
+        }
+        out.push_str("\n")
+    }
+}
+
+fn render(mut out: std.bytes.Bytes, schema: bloody_db.Table, result: bloody_db.Table,
+          name: str, offset: u64, op: str) {
+    out.push_str("<aside><h2>Tables &amp; views</h2><input id=filter placeholder='Filter objects' aria-label='Filter objects'>")
+    out.push_str("<button data-op=schema>Schema</button>")
+    for item in schema.rows {
+        let title = bloody_db.display(item[0], "")
+        let style = if title == name { " class=active" } else { "" }
+        let label = esc(title)
+        out.push_str("<button data-op=table$style>$label</button>")
+    }
+    if schema.more { out.push_str("<p>First 1,000 objects</p>") }
+    if schema.rows.len() == 0 { out.push_str("<p>Run CREATE TABLE on the copy to get started.</p>") }
+    out.push_str("</aside><section><header>")
+    let heading = if name != "" { esc(name) } else if op == "read" || op == "write" { "Query results" } else { "Schema" }
+    let count = result.rows.len()
+    let last = offset + count
+    out.push_str("<strong>$heading</strong>")
+    if name != "" && count > 0 {
+        let first = offset + 1
+        out.push_str("<small>Rows $first to $last</small>")
+    } else if result.columns.len() > 0 {
+        out.push_str("<small>$count rows</small>")
+        if result.more { out.push_str("<small>Truncated at 500 rows</small>") }
+    }
+    if offset > 0 { out.push_str("<button data-op=prev>Previous</button>") }
+    if name != "" && result.more { out.push_str("<button data-op=next>Next</button>") }
+    out.push_str("</header><div class=grid>")
+    if result.columns.len() == 0 {
+        let changes = result.changes
+        out.push_str("<p>Statement completed. Rows changed: $changes</p>")
+    } else {
+        out.push_str("<table><thead><tr><th>#</th>")
+        for column in result.columns {
+            let label = esc(column)
+            out.push_str("<th>$label</th>")
+        }
+        out.push_str("</tr></thead><tbody>")
+        let index = offset
+        for row in result.rows {
+            index += 1
+            out.push_str("<tr><th>$index</th>")
+            for cell in row {
+                if cell is .Null { out.push_str("<td><em>NULL</em></td>") }
+                else {
+                    let value = esc(bloody_db.display(cell, ""))
+                    out.push_str("<td tabindex=0>$value</td>")
+                }
+            }
+            out.push_str("</tr>")
+        }
+        out.push_str("</tbody></table>")
+        if count == 0 { out.push_str("<p>No rows</p>") }
+    }
+    out.push_str("</div></section>")
+}
+
+test "database text cannot add markup" {
+    assert esc("<b>&") == "&lt;b&gt;&amp;"
+}

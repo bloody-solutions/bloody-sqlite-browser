@@ -9,49 +9,51 @@ on:
       tag:
         description: Optional tag to create after main passes (for example v0.1.0)
         type: string
-
 permissions:
   contents: read
-
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
-
 jobs:
   version:
     uses: bloody-solutions/.github/.github/workflows/version.yml@41d32aed76aacbb8eba44c0cb2683437b094e2c3
     with:
-      manifests: package.blood
-
+      manifests: package.blood web/package.blood
   checks:
     uses: bloody-solutions/.github/.github/workflows/blood.yml@357cd0dec71b4e43fe01235b5e11a9a78c92e656
     with:
-      target: ci
-      packages: sqlite3
+      target: types
       cache-packages: true
       parallel: true
-
-  macos:
-    runs-on: macos-15
-    timeout-minutes: 25
+  builds:
+    needs: version
+    uses: ./.github/workflows/packages.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+  results:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [checks, builds]
+    runs-on: ubuntu-24.04
+    permissions: { contents: write }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - uses: anomalyco/blood/.github/actions/setup-blood@c28f09053cb2fdabfd3bd6ee6aa8222ad3614309
-        with:
-          cache-packages: true
-      - run: make -j2 package
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: bloody-sqlite-browser-packages
-          path: |
-            bloody-sqlite-browser-*-macos-arm64.tar.gz
-          if-no-files-found: error
-
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: { name: comparison }
+      - name: Save chart and timings together on the tested branch
+        run: |
+          test -s BENCHMARKS.md
+          grep -q '^```mermaid' BENCHMARKS.md
+          echo >> BENCHMARKS.md
+          echo "[Recorded run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)" >> BENCHMARKS.md
+          test "$(wc -l < BENCHMARKS.md)" -le 100
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- BENCHMARKS.md
+          git commit -m "Record desktop and WASM benchmarks for $GITHUB_SHA"
+          git push origin HEAD:main
   tag:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.tag != ''
-    needs: [version, checks, macos]
+    needs: [version, checks, builds]
     runs-on: ubuntu-24.04
     permissions: { contents: write, actions: write }
     steps:
@@ -64,27 +66,28 @@ jobs:
           test "$TAG" = "v$VERSION"
           gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA"
           gh workflow run check.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG"
-
   release:
     if: github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v')
-    needs: [version, checks, macos]
+    needs: [version, checks, builds]
     runs-on: ubuntu-24.04
-    permissions:
-      contents: write
+    permissions: { contents: write }
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: bloody-sqlite-browser-packages
+          pattern: 'package-*'
+          merge-multiple: true
       - name: Publish the tested tag with every package
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           version=${GITHUB_REF_NAME#v}
-          files=("bloody-sqlite-browser-$version-macos-arm64.tar.gz")
+          app=bloody-sqlite-browser
+          files=("$app-$version-macos-arm64.tar.gz" "$app-v$version-linux-x64.tar.gz"
+                 "$app-$version-web-wasm32.html" "$app-$version-web-wasm32.wasm")
           for file in "${files[@]}"; do test -s "$file"; done
           options=()
           if [[ "${{ needs.version.outputs.prerelease }}" == true ]]; then options+=(--prerelease); fi
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "bloody-sqlite-browser $GITHUB_REF_NAME" "${options[@]}" \
-            --notes "Native Blood desktop client for macOS arm64. Browse SQLite files, inspect schemas and run SQL. Unnotarised. First release. No migration needed." \
+            --notes "Adds Linux x86-64 and an offline WebAssembly app alongside macOS arm64 (unnotarised). Open the HTML directly. The raw module is optional. No migration needed. Export web edits with Download copy." \
             "${files[@]}"

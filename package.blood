@@ -1,6 +1,6 @@
 Package {
     name: "bloody_sqlite_browser"
-    version: "0.1.0"
+    version: "0.2.0"
     entry: "bloody_sqlite_browser.main"
     toolchain: "0.0.30"
     deps: [
@@ -8,7 +8,7 @@ Package {
             name: "bloody_db"
             source: .Git {
                 url: "https://github.com/bloody-solutions/bloody-sqlite.git"
-                rev: "6ddafbf800f464aa298c6bf65d60d0eb471784ec"
+                rev: "fb924c8a7c05a9d247a5fe22bf12f50fe156bd1f"
                 path: "lib"
             }
             caps: [.Clock, .Fs, .Random, .Stdio]

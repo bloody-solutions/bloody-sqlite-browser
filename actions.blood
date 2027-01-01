@@ -41,6 +41,8 @@ fn run_sql(mut b: Browser)
 fn dispatch(mut b: Browser, move action: Action)
     needs { std.sys.Fs, std.sys.Random, std.sys.Clock, std.sys.Stdio } {
     match move action {
+        .CycleTheme => cycle_theme(mut b.appearance)
+        .SystemChanged => b.appearance.refresh = true
         .Path(path) => change_path(mut b, move path)
         .Open(write) => connect_file(mut b, write)
         .Filter(value) => { b.filter = move value; filter_objects(mut b) }

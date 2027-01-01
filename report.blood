@@ -1,0 +1,81 @@
+namespace bloody_sqlite_browser.report
+
+fn capture(program: str, args: Vec<str>) -> str
+    needs { std.sys.Process } fails { std.sys.IoError, std.sys.Nonzero } {
+    let cmd = std.sys.command(program)
+    for arg in args { std.sys.arg(mut cmd, arg.clone()) }
+    let result = std.sys.Process.run(cmd)?
+    result.stdout.trim().clone()
+}
+
+fn report() -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Stdio }
+    fails { std.sys.IoError, std.sys.Nonzero } {
+    let binary = "./bloody-sqlite-browser"
+    let output = capture("blood", ["run", "bench.blood", "--", binary.clone(), "--bench", "./web/query.mjs"])?
+    std.sys.Stdio.write_out("$output\n")?
+    let names: Vec<str> = ["point", "page", "scan"]
+    let workloads: Vec<str> = ["Find row 7777", "Read 50 rows after 5,000", "Sum all amounts"]
+    let series: Vec<str> = ["sqlite3", "Desktop", "WASM + Node"]
+    let rows: Vec<Vec<u64>> = []
+    let desktop = 0u64
+    let web = 0u64
+    for line in std.text.split(output, "\n") {
+        let fields = std.text.split_whitespace(line)
+        if fields.len() != 4 || rows.len() >= 3 || fields[0] != names[rows.len()] { continue }
+        let row: Vec<u64> = []
+        for i in 1u64..4 {
+            let value = std.num.parse_u64(fields[i]) ?? 0u64
+            if value == 0 { return 1 }
+            row.push(value)
+        }
+        if row[1] < row[0] { desktop += 1 }
+        if row[2] < row[0] { web += 1 }
+        rows.push(move row)
+    }
+    if rows.len() != 3 { return 1 }
+    let out = std.text.Builder.new()
+    out.push_str("# SQLite query benchmarks\n\n")
+    out.push_str("Desktop beat sqlite3 on $desktop of 3 queries. WASM including Node startup beat sqlite3 on $web of 3.\n\n")
+    out.push_str("```mermaid\nxychart-beta\n    title \"Median time in nanoseconds (Lower is better)\"\n")
+    out.push_str("    x-axis [Lookup, Page, Scan]\n    y-axis \"Time (ns)\"\n")
+    for j in 0u64..3 {
+        let label = series[j]
+        let x = rows[0][j]
+        let y = rows[1][j]
+        let z = rows[2][j]
+        out.push_str("    line \"$label\" [$x, $y, $z]\n")
+    }
+    out.push_str("```\n\n## Median elapsed time (Lower is better)\n\n")
+    out.push_str("| Query | sqlite3 (ns) | Desktop (ns) | WASM + Node (ns) |\n| --- | ---: | ---: | ---: |\n")
+    for i in 0u64..3 {
+        let name = workloads[i]
+        let a = rows[i][0]
+        let b = rows[i][1]
+        let c = rows[i][2]
+        out.push_str("| $name | $a | $b | $c |\n")
+    }
+    let app = capture(binary, ["--version"])?
+    let blood_ver = capture("blood", ["--version"])?
+    let sqlite = capture("sqlite3", ["--version"])?
+    let version = std.text.split_whitespace(sqlite)
+    let db = version[0]
+    let node = capture("node", ["--version"])?
+    let os = capture("uname", ["-smr"])?
+    let cpu = capture("sed", ["-n", "/^model name/{s/^[^:]*: *//;p;q;}", "/proc/cpuinfo"])?
+    let count = capture("nproc", [])?
+    out.push_str("\nOne 10,000-row file on one runner. All results matched. Medians use 11 runs after one warm-up. Small differences can reflect host load.\n\n")
+    out.push_str("Times include process startup, file access and output. Desktop excludes window painting. WASM includes Node startup and a fresh import. The web app reuses its worker.\n\n")
+    out.push_str("- $os, $cpu, $count CPUs.\n- $app, $blood_ver, sqlite3 $db, Node $node.\n\n")
+    out.push_str("Run `make report` on [Ubuntu](README.md) to repeat the [measurements](bench.blood) and [report](report.blood).\n")
+    std.sys.Fs.write_atomic("BENCHMARKS.md", out.to_str())?
+    0
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        try { report()? } catch {
+            std.sys.Nonzero { output } => { std.sys.Stdio.eprintln(output.stderr); 1u8 }
+            std.sys.IoError { path, .. } => { std.sys.Stdio.eprintln("I/O error for $path"); 1u8 }
+        }
+    }
+}

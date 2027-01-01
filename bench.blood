@@ -1,6 +1,6 @@
 namespace bloody_sqlite_browser.bench
 
-// Each pair opens the same file and produces the same TSV, including row order.
+// Each tool opens the same file and produces the same TSV, including row order.
 fn command(program: str, mode: str, db: str, sql: str) -> std.sys.Command {
     let cmd = std.sys.command(program)
     if program == "sqlite3" {
@@ -30,6 +30,7 @@ fn compare(args: Vec<str>, db: str, name: str, sql: str) -> bool
     let app_cmd = command(args[0], args[1], db, sql)
     let reference: Vec<u64> = []
     let app: Vec<u64> = []
+    let web: Vec<u64> = []
     // Skip the first pair and alternate which executable goes first.
     for i in 0u64..12 {
         let (a, b) = if i % 2 == 0 {
@@ -42,19 +43,26 @@ fn compare(args: Vec<str>, db: str, name: str, sql: str) -> bool
             std.sys.Stdio.eprintln("Output mismatch for $name")
             return false
         }
+        if args.len() == 3 {
+            let third = measure(command(args[2], args[1], db, sql))?
+            if third.0 != a.0 { std.sys.Stdio.eprintln("WASM output mismatch for $name"); return false }
+            if i > 0 { web.push(third.1) }
+        }
         if i > 0 { reference.push(a.1); app.push(b.1) }
     }
     reference.sort()
     app.sort()
-    std.sys.Stdio.write_out("$name  ${reference[5]}  ${app[5]}\n")?
+    web.sort()
+    let extra = if web.len() == 0 { "" } else { "  ${web[5]}" }
+    std.sys.Stdio.write_out("$name  ${reference[5]}  ${app[5]}$extra\n")?
     true
 }
 
 fn run() -> u8 needs { std.sys.Process, std.sys.Stdio, std.sys.Env, std.sys.Fs }
     fails { std.sys.IoError, std.sys.Nonzero } {
     let args = std.os.args()
-    if args.len() != 2 {
-        std.sys.Stdio.eprintln("Usage: blood run bench.blood -- PROGRAM MODE")
+    if args.len() != 2 && args.len() != 3 {
+        std.sys.Stdio.eprintln("Usage: blood run bench.blood -- PROGRAM MODE [WEB]")
         return 2
     }
     let dir = std.r#test.TempDir.new()?
@@ -64,8 +72,9 @@ fn run() -> u8 needs { std.sys.Process, std.sys.Stdio, std.sys.Env, std.sys.Fs }
     let fill = "WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<10000)"
     let insert = "INSERT INTO t SELECT i, 'row-'||i, i%97 FROM n;"
     let _ = measure(command("sqlite3", "", db, "$schema $fill $insert"))?
-    std.sys.Stdio.write_out("Median ns, 11 measured pairs, one warm-up pair\n")?
-    std.sys.Stdio.write_out("Workload  sqlite3  ${args[0]}\n")?
+    std.sys.Stdio.write_out("Median ns, 11 measured runs, one warm-up per tool\n")?
+    let label = if args.len() == 3 { "  WASM" } else { "" }
+    std.sys.Stdio.write_out("Workload  sqlite3  ${args[0]}$label\n")?
     if !compare(args, db, "point", "SELECT label FROM t WHERE id=7777")? { return 1 }
     if !compare(args, db, "page", "SELECT * FROM t ORDER BY id LIMIT 50 OFFSET 5000")? { return 1 }
     if !compare(args, db, "scan", "SELECT sum(amount) FROM t")? { return 1 }
