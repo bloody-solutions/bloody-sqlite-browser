@@ -25,16 +25,16 @@ struct Paint {
 
 fn rgb(r: u8, g: u8, b: u8) -> ui.Color { ui.Color.srgb(r, g, b, 1.0) }
 
-fn paints(mut v: ui.View<Action>) -> Paint {
-    let white = rgb(241, 242, 246)
-    let grey = rgb(169, 174, 188)
-    let tint = rgb(255, 128, 149)
+fn paints(mut v: ui.View<Action>, dark: bool) -> Paint {
+    let white = if dark { rgb(241, 242, 246) } else { rgb(33, 25, 30) }
+    let grey = if dark { rgb(169, 174, 188) } else { rgb(87, 79, 87) }
+    let tint = if dark { rgb(255, 128, 149) } else { rgb(149, 14, 51) }
     let red = rgb(191, 30, 66)
-    let active = rgb(72, 30, 46)
-    let panel = rgb(27, 28, 35)
-    let surface = rgb(35, 37, 45)
-    let hover = rgb(49, 51, 62)
-    let border = rgb(58, 60, 73)
+    let active = if dark { rgb(72, 30, 46) } else { rgb(255, 222, 227) }
+    let panel = if dark { rgb(27, 28, 35) } else { rgb(248, 245, 240) }
+    let surface = if dark { rgb(35, 37, 45) } else { rgb(255, 254, 250) }
+    let hover = if dark { rgb(49, 51, 62) } else { rgb(235, 230, 225) }
+    let border = if dark { rgb(58, 60, 73) } else { rgb(189, 184, 180) }
     let plain = ui.Style { color: .Some(white), font: ui.Font.sized(14.0, ui.FACE_REGULAR) }
     let label = ui.Style { font: ui.Font.sized(13.0, ui.FACE_SEMIBOLD), ..plain }
     let mono = ui.Style { font: ui.Font.sized(13.0, ui.FACE_MONO), ..plain }
@@ -47,7 +47,7 @@ fn paints(mut v: ui.View<Action>) -> Paint {
         text_align: .Some(.Left), pad: ui.Insets.xy(9.0, 3.0), ..mono
     }
     Paint {
-        base: v.style(ui.Style { bg: .Some(rgb(19, 20, 25)) })
+        base: v.style(ui.Style { bg: .Some(if dark { rgb(19, 20, 25) } else { rgb(255, 254, 251) }) })
         panel: v.style(ui.Style { bg: .Some(panel), clip_children: true })
         body: v.style(plain)
         muted: v.style(ui.Style { color: .Some(grey), font: ui.Font.sized(12.0, ui.FACE_MEDIUM) })
@@ -56,18 +56,18 @@ fn paints(mut v: ui.View<Action>) -> Paint {
         title: v.style(ui.Style { font: ui.Font.sized(20.0, ui.FACE_SEMIBOLD), ..plain })
         code: v.style(mono)
         field: v.style(ui.Style {
-            bg: .Some(rgb(15, 16, 20)), border: .Some(border), border_w: 1.0
+            bg: .Some(if dark { rgb(15, 16, 20) } else { rgb(255, 255, 255) }), border: .Some(border), border_w: 1.0
             caret_ink: .Some(tint), radius: 6.0, pad: ui.Insets.xy(11.0, 8.0), ..mono
         })
         button: v.style(button)
         primary: v.style(ui.Style {
-            bg: .Some(red), hover_bg: .Some(rgb(211, 38, 77)), pressed_bg: .Some(rgb(155, 21, 54)), ..button
+            color: .Some(rgb(255, 255, 255)), bg: .Some(red), hover_bg: .Some(rgb(211, 38, 77)), pressed_bg: .Some(rgb(155, 21, 54)), ..button
         })
         current: v.style(ui.Style { color: .Some(tint), bg: .Some(active), ..button })
         entry: v.style(ui.Style { bg: .Some(panel), ..button })
         header: v.style(ui.Style { bg: .Some(hover), pad: ui.Insets.xy(9.0, 4.0), ..label })
         cell: v.style(cell)
-        alternate: v.style(ui.Style { bg: .Some(rgb(31, 33, 40)), ..cell })
+        alternate: v.style(ui.Style { bg: .Some(if dark { rgb(31, 33, 40) } else { rgb(241, 236, 232) }), ..cell })
         chosen: v.style(ui.Style { color: .Some(tint), bg: .Some(active), ..cell })
         rule: v.style(ui.Style { bg: .Some(red), radius: 2.0 })
     }
