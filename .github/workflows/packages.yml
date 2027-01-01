@@ -24,7 +24,7 @@ jobs:
         with: { working-directory: src, cache-packages: true }
       - run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends sqlite3 xvfb xauth xdotool
+          sudo apt-get install -y --no-install-recommends sqlite3 xvfb xauth xdotool imagemagick
       - name: Build and test the desktop renderer
         env:
           PRODUCT: bloody-sqlite-browser
