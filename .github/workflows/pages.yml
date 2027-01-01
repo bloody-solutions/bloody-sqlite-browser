@@ -24,7 +24,43 @@ jobs:
       (github.event.workflow_run.conclusion == 'success' &&
        github.event.workflow_run.event == 'push' &&
        github.event.workflow_run.head_repository.full_name == github.repository)
-    uses: bloody-solutions/.github/.github/workflows/publish-docs.yml@2b85865e817bdc1572ea1da3619f354625ed8767
+    # Use the same Press build, then add the tested WASM app before the Pages upload.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      PROJECT: bloody-sqlite-browser
+      BLOOD_CC: /usr/bin/clang-19
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { path: project, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: bloody-solutions/bloody-press
+          ref: 683138c9b0e39963b053fec48ac67329e57aa826
+          path: engine
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: bloody-solutions/.github
+          ref: 4c6e9b2515eff632fde623b8c3a028babd609b21
+          path: shared
+          persist-credentials: false
+      - uses: anomalyco/blood/.github/actions/setup-blood@c28f09053cb2fdabfd3bd6ee6aa8222ad3614309
+        with: { version: '0.0.30' }
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with: { node-version: '24' }
+      - name: Build the project guides with Bloody Press
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends clang-19 sqlite3
+          make -f shared/press/Makefile site
+      - name: Assemble and test the SQLite playground
+        run: |
+          make -C project docs-playground
+          chmod -R u+rwX,go+rX project/_site
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf
+        if: github.event.repository.private == false && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        with: { path: project/_site }
 
   deploy:
     if: github.event.repository.private == false && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
