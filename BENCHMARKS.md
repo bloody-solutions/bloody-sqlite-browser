@@ -7,26 +7,26 @@ xychart-beta
     title "Median time in nanoseconds (Lower is better)"
     x-axis [Lookup, Page, Scan]
     y-axis "Time (ns)"
-    line "sqlite3" [2616508, 2607960, 3522546]
-    line "Desktop" [5544508, 6211424, 6748490]
-    line "WASM + Node" [117786975, 105262266, 104109862]
+    line "sqlite3" [1612492, 1812612, 2144328]
+    line "Desktop" [3536242, 4169129, 3722949]
+    line "WASM + Node" [70788804, 69866638, 71880747]
 ```
 
 ## Median elapsed time (Lower is better)
 
 | Query | sqlite3 (ns) | Desktop (ns) | WASM + Node (ns) |
 | --- | ---: | ---: | ---: |
-| Find row 7777 | 2616508 | 5544508 | 117786975 |
-| Read 50 rows after 5,000 | 2607960 | 6211424 | 105262266 |
-| Sum all amounts | 3522546 | 6748490 | 104109862 |
+| Find row 7777 | 1612492 | 3536242 | 70788804 |
+| Read 50 rows after 5,000 | 1812612 | 4169129 | 69866638 |
+| Sum all amounts | 2144328 | 3722949 | 71880747 |
 
 One 10,000-row file on one runner. All results matched. Medians use 11 runs after one warm-up. Small differences can reflect host load.
 
 Times include process startup, file access and output. Desktop excludes window painting. WASM includes Node startup and a fresh import. The web app reuses its worker.
 
-- Linux 7.0.0-1020-azure x86_64, AMD EPYC 7763 64-Core Processor, 4 CPUs.
+- Linux 7.0.0-1018-aws x86_64, Intel(R) Xeon(R) 6975P-C, 4 CPUs.
 - bloody-sqlite-browser 0.2.0, blood 0.0.30 (#b47e811c, store vintage #0a10e4f8), sqlite3 3.45.1, Node v24.22.3.
 
 Run `make report` on [Ubuntu](README.md) to repeat the [measurements](bench.blood) and [report](report.blood).
 
-[Recorded run](https://github.com/bloody-solutions/bloody-sqlite-browser/actions/runs/53204422837)
+[Recorded run](https://github.com/bloody-solutions/bloody-sqlite-browser/actions/runs/53205493130)
