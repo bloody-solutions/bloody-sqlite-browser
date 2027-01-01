@@ -1,0 +1,84 @@
+name: Packages
+on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { path: src, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: bloody-solutions/.github
+          ref: b8301c09718dc8da6db75e94775ffd29865f7bc7
+          path: kit
+          persist-credentials: false
+      - uses: anomalyco/blood/.github/actions/setup-blood@c28f09053cb2fdabfd3bd6ee6aa8222ad3614309
+        with: { working-directory: src, cache-packages: true }
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends sqlite3 xvfb xauth xdotool
+      - name: Build and test the desktop renderer
+        env:
+          PRODUCT: bloody-sqlite-browser
+          TARGET: linux-x64
+          PROFILE: desktop
+          VERSION: ${{ inputs.version }}
+        run: |
+          bash kit/release/package.sh
+          make -C src linux-smoke APP="$PWD/stage/$PRODUCT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: package-linux
+          path: dist/*.tar.gz
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: { name: metrics-linux, path: src/bench-desktop.md, if-no-files-found: error }
+
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { persist-credentials: false }
+      - uses: anomalyco/blood/.github/actions/setup-blood@c28f09053cb2fdabfd3bd6ee6aa8222ad3614309
+        with: { cache-packages: true }
+      - run: make -j2 package
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: package-macos
+          path: bloody-sqlite-browser-*-macos-arm64.tar.gz
+          if-no-files-found: error
+
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      BLOOD_CC: /usr/bin/clang-19
+      CLANG: /usr/bin/clang-19
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { persist-credentials: false }
+      - uses: anomalyco/blood/.github/actions/setup-blood@c28f09053cb2fdabfd3bd6ee6aa8222ad3614309
+        with: { cache-packages: true }
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with: { node-version: '24' }
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends clang-19 lld-19 sqlite3
+          echo /usr/lib/llvm-19/bin >> "$GITHUB_PATH"
+      - run: make web
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: package-web
+          path: bloody-sqlite-browser-*-web-wasm32.*
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: { name: metrics-web, path: bench-web.md, if-no-files-found: error }
