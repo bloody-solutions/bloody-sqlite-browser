@@ -28,7 +28,7 @@ jobs:
 
   deploy:
     if: github.event.repository.private == false && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: build
+    needs: playground
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -40,3 +40,56 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        with: { artifact_name: interactive-docs }
+
+  playground:
+    needs: build
+    if: github.event.repository.private == false && (github.event_name == 'pull_request' || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      PROJECT: bloody-sqlite-browser
+      BLOOD_CC: /usr/bin/clang-19
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { path: project, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: github.event_name == 'pull_request'
+        with:
+          repository: bloody-solutions/bloody-press
+          ref: 683138c9b0e39963b053fec48ac67329e57aa826
+          path: engine
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: github.event_name == 'pull_request'
+        with:
+          repository: bloody-solutions/.github
+          ref: 8cb14fe98c2110c2042ff0f15aa8974beaafdb3b
+          path: shared
+          persist-credentials: false
+      - uses: anomalyco/blood/.github/actions/setup-blood@c28f09053cb2fdabfd3bd6ee6aa8222ad3614309
+        with: { version: '0.0.30' }
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with: { node-version: '24' }
+      - name: Install build and test dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends clang-19 sqlite3
+      # Press uploads a Pages archive only on main. Rebuild the preview on pull requests.
+      - if: github.event_name == 'pull_request'
+        run: make -f shared/press/Makefile site
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: github.event_name != 'pull_request'
+        with: { name: github-pages, path: published }
+      - if: github.event_name != 'pull_request'
+        run: |
+          mkdir -p project/_site
+          tar -xf published/artifact.tar -C project/_site
+          test -s project/_site/index.html
+      - name: Assemble and test the SQLite playground
+        run: |
+          make -C project docs-playground
+          chmod -R u+rwX,go+rX project/_site
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf
+        if: github.event.repository.private == false && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        with: { name: interactive-docs, path: project/_site }
