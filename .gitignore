@@ -1,0 +1,8 @@
+/.build/
+/bloody-sqlite-browser
+/bloody-sqlite-browser-*.tar.gz
+/bloody-sqlite-browser-*-web-wasm32.*
+/bench-*.md
+/web/client.wasm
+/web/query.mjs
+/web/node_modules/
