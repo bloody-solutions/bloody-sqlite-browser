@@ -5,6 +5,10 @@ on:
     tags: ['v*']
   pull_request:
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Optional tag to create after main passes (for example v0.1.0)
+        type: string
 
 permissions:
   contents: read
@@ -14,6 +18,11 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  version:
+    uses: bloody-solutions/.github/.github/workflows/version.yml@41d32aed76aacbb8eba44c0cb2683437b094e2c3
+    with:
+      manifests: package.blood
+
   checks:
     uses: bloody-solutions/.github/.github/workflows/blood.yml@357cd0dec71b4e43fe01235b5e11a9a78c92e656
     with:
@@ -40,9 +49,25 @@ jobs:
             bloody-sqlite-browser-*-macos-arm64.tar.gz
           if-no-files-found: error
 
+  tag:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.tag != ''
+    needs: [version, checks, macos]
+    runs-on: ubuntu-24.04
+    permissions: { contents: write, actions: write }
+    steps:
+      - name: Create a new tag and run CI on that tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          test "$TAG" = "v$VERSION"
+          gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA"
+          gh workflow run check.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG"
+
   release:
     if: github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v')
-    needs: [checks, macos]
+    needs: [version, checks, macos]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -58,7 +83,7 @@ jobs:
           files=("bloody-sqlite-browser-$version-macos-arm64.tar.gz")
           for file in "${files[@]}"; do test -s "$file"; done
           options=()
-          if [[ "$version" == *-* ]]; then options+=(--prerelease); fi
+          if [[ "${{ needs.version.outputs.prerelease }}" == true ]]; then options+=(--prerelease); fi
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "bloody-sqlite-browser $GITHUB_REF_NAME" "${options[@]}" \
             --notes "Native Blood desktop client for macOS arm64. Browse SQLite files, inspect schemas and run SQL. Unnotarised. First release. No migration needed." \
