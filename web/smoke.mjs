@@ -23,6 +23,18 @@ try {
     await page.locator('html[data-theme=' + active + ']').waitFor()
     if (docs) assert.ok(await radio(selected).isChecked())
     else assert.equal(await menu.inputValue(), selected)
+    if (docs) {
+      const ratios = await page.locator('nav').evaluate(nav => {
+        const luminance = rgb => rgb.match(/\d+/g).slice(0,3).reduce((sum,byte,i) => {
+          const c = byte / 255
+          const linear = c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+          return sum + [0.2126,0.7152,0.0722][i] * linear
+        }, 0)
+        const bg = luminance(getComputedStyle(nav).backgroundColor) + 0.05
+        return ['strong','#name'].map(s => (luminance(getComputedStyle(nav.querySelector(s)).color) + 0.05) / bg)
+      })
+      assert.ok(ratios.every(ratio => ratio >= 4.5), active + ' masthead contrast ' + ratios)
+    }
     const icon = decodeURIComponent(await page.locator('#icon').getAttribute('href'))
     const colours = docs ? ['#ff4b57','#a00019'] : ['#ff737b','#a10c2f']
     assert.ok(icon.includes(colours[active === 'dark' ? 0 : 1]))

@@ -31,7 +31,9 @@ fn assemble(home: str, sheet: str, app: str, skin: str) -> str {
     page = page.replace("<select id=theme$menu</select>", picker)
     page = page.replace("const themeMenu =$binding", "")
     page = page.replace("<nav><strong>", "<nav><strong>$logo")
-    page.replace("</style>", "\n$css\n</style>")
+    // The offline light palette uses high specificity selectors. Keep it as a fallback.
+    page = page.replace("<style>", "<style>\n@layer offline {\n")
+    page.replace("</style>", "\n}\n$css\n</style>")
 }
 
 pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio } {
