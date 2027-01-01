@@ -68,3 +68,16 @@ linux-smoke:
 	    if (( colours > 16 )); then echo "Rendered $$colours colours"; exit 0; fi; \
 	    sleep 0.5; \
 	  done; exit 1'
+
+.PHONY: compare compare-packages
+compare:
+	cp web/package.mjs web/query.mjs
+	chmod +x web/query.mjs
+	node report.mjs
+
+compare-packages:
+	mkdir -p .build/desktop
+	tar -xzf packages/$(BINARY)-v$(VERSION)-linux-x64.tar.gz -C .build/desktop
+	ln -s .build/desktop/$(BINARY) ./$(BINARY)
+	cp packages/$(BINARY)-$(VERSION)-web-wasm32.wasm web/client.wasm
+	$(MAKE) compare
