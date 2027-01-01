@@ -57,9 +57,11 @@ fn handle(mut c: Client, op: str, arg: [u8], seed: [u8])
         else if op == "read" || op == "write" || op == "bench" { text.clone() } else { CATALOGUE.clone() }
     let (result, updated) = query(c.image.view_of(), sql, op == "write", seed, if name == "" { 500 } else { 50 })?
     if op == "bench" { tsv(mut c.reply, result); return }
+    let (schema, _) = if op == "write" {
+        query(updated.view_of(), CATALOGUE, false, seed, 1000)?
+    } else { query(c.image.view_of(), CATALOGUE, false, seed, 1000)? }
     if op == "write" { c.image = move updated }
     c.name = move name
     c.offset = offset
-    let (schema, _) = query(c.image.view_of(), CATALOGUE, false, seed, 1000)?
     render(mut c.reply, schema, result, c.name, offset, op)
 }
