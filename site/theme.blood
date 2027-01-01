@@ -1,0 +1,52 @@
+namespace sqlite_docs.theme
+
+// Reuse the exact controls and preference logic from the generated Bloody Press site.
+// A missing marker fails the build before the previous deployment can be replaced.
+fn part(source: str, left: str, right: str) -> str {
+    let blocks = std.text.split(source, left)
+    if blocks.len() < 2 { return "" }
+    let ends = std.text.split(blocks[1], right)
+    if ends.len() < 2 { return "" }
+    ends[0].clone()
+}
+
+fn assemble(home: str, sheet: str, app: str, skin: str) -> str {
+    let mode = part(home, "<div id=\"mode\"", "</div>")
+    let icons = part(home, "<svg class=\"logo\"", "</svg>")
+    let script = part(home, "<script>", "</script>")
+    let dark = part(sheet, ":root{", "}")
+    let light = part(sheet, "html[data-theme=light]{", "}")
+    // The top-level rule starts a line. Nested media queries repeat #mode.
+    let controls = part(sheet, "\n#mode{", ".layout,.reading{")
+    if !mode.contains("radiogroup") || !script.contains("bloody-solutions.docs.colour") { return "" }
+    if !controls.contains("#mode input:checked") || icons == "" || dark == "" || light == "" || skin == "" { return "" }
+    let old = part(app, "<script>", "</script>")
+    let menu = part(app, "<select id=theme", "</select>")
+    let binding = part(app, "const themeMenu =", "const get = id")
+    if !old.contains("systemTheme") || menu == "" || binding == "" { return "" }
+    let picker = "<div id=\"mode\"$mode</div>"
+    let logo = "<svg class=\"logo\"$icons</svg>"
+    let css = ":root{$dark}\nhtml[data-theme=light]{$light}\n#mode{$controls\n$skin"
+    let page = app.replace("<script>$old</script>", "<script>$script</script>")
+    page = page.replace("<select id=theme$menu</select>", picker)
+    page = page.replace("const themeMenu =$binding", "")
+    page = page.replace("<nav><strong>", "<nav><strong>$logo")
+    page.replace("</style>", "\n$css\n</style>")
+}
+
+pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio } {
+    let path = "_site/play/index.html"
+    let home = std.sys.Fs.read_text("_site/index.html") ?? ""
+    let sheet = std.sys.Fs.read_text("_site/theme.css") ?? ""
+    let app = std.sys.Fs.read_text(path) ?? ""
+    let skin = std.sys.Fs.read_text("site/app.css") ?? ""
+    let result = assemble(home, sheet, app, skin)
+    if result == "" || result.contains("const themeMenu") || result.contains("<select id=theme") {
+        std.sys.Stdio.eprintln("Could not apply the Bloody Press picker to the SQLite playground.")
+        return 1
+    }
+    try { std.sys.Fs.write_atomic(path, result)? } catch {
+        _ => { std.sys.Stdio.eprintln("Could not save playground appearance."); return 1 }
+    }
+    0
+}
