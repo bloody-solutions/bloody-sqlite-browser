@@ -55,7 +55,7 @@ fn workspace(b: Browser, mut v: ui.View<Action>, p: Paint) {
 }
 
 fn draw(b: Browser, mut v: ui.View<Action>) {
-    let p = paints(mut v)
+    let p = paints(mut v, b.appearance.dark)
     v.col("root", ui.Box { h: .Fill, gap: 1.0, style: p.base }) { mut v =>
         toolbar(b, mut v, p)
         if b.opened {
