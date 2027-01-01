@@ -91,6 +91,7 @@ docs-playground:
 	curl -fsSL --retry 3 --proto '=https' -o .build/released.html https://github.com/bloody-solutions/bloody-sqlite-browser/releases/download/v0.2.0/bloody-sqlite-browser-0.2.0-web-wasm32.html
 	echo 'ac1360a49edac642bc3d48c59222bd92e792a55d635bf474a3f56edf9e447c0a  .build/released.html' | sha256sum -c -
 	blood run site/play.blood
+	blood run site/theme.blood
 	cp _site/play/index.html .build/Bloody-SQLite.html
 	npm install --no-save --ignore-scripts --prefix web playwright-core@1.56.1
 	cd .build && node ../web/smoke.mjs
