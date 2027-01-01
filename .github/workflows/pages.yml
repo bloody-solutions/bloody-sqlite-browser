@@ -4,6 +4,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  # CI records BENCHMARKS.md with the Actions token. That push cannot trigger Pages.
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
 
 permissions:
   contents: read
@@ -14,7 +19,12 @@ concurrency:
 
 jobs:
   build:
-    uses: bloody-solutions/.github/.github/workflows/publish-docs.yml@a2dbce1a9b472a058b48907978ec3dca5734e1d4
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    uses: bloody-solutions/.github/.github/workflows/publish-docs.yml@2b85865e817bdc1572ea1da3619f354625ed8767
 
   deploy:
     if: github.event.repository.private == false && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
