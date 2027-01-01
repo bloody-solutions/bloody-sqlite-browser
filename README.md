@@ -9,7 +9,7 @@ Get [v0.2.0](https://github.com/bloody-solutions/bloody-sqlite-browser/releases/
 | Target | File | How to start |
 | --- | --- | --- |
 | Linux x86-64 | `bloody-sqlite-browser-v0.2.0-linux-x64.tar.gz` | Extract the whole archive. Keep the executable beside its lib directory. Run `./bloody-sqlite-browser` in a graphical session with Vulkan. |
-| macOS arm64 | `bloody-sqlite-browser-0.2.0-macos-arm64.tar.gz` | Extract and run `./bloody-sqlite-browser` in Terminal. The binary is unnotarised. |
+| macOS 15+ arm64 | `bloody-sqlite-browser-0.2.0-macos-arm64.tar.gz` | Extract and run `./bloody-sqlite-browser` in Terminal. The binary is unnotarised. |
 | WebAssembly, any host OS or CPU | `bloody-sqlite-browser-0.2.0-web-wasm32.html` | Download the HTML and open it in a current Chromium browser. It works offline. |
 
 The standalone HTML already contains the WASM module. The separate `.wasm` file is for developers. See [runtime.mjs](web/runtime.mjs) for the internal host adapter. It passes files, input, time and random bytes to Blood. Blood runs SQL, manages database snapshots and renders the result grid.
@@ -52,7 +52,7 @@ blood build --release -o ./bloody-sqlite-browser
 ./bloody-sqlite-browser notes.db
 ```
 
-Build hosts are macOS 15 arm64 and Ubuntu 24.04 x86-64. [CI](.github/workflows/packages.yml) builds the Linux package with the organisation's pinned renderer setup. Run `make -j2 check` for desktop checks. Install sqlite3 for [benchmarks](BENCHMARKS.md).
+Build hosts are macOS 26 arm64 (targeting macOS 15 or newer) and Ubuntu 24.04 x86-64. [CI](.github/workflows/packages.yml) builds the Linux package with the organisation's pinned renderer setup. Run `make -j2 check` for desktop checks. Install sqlite3 for [benchmarks](BENCHMARKS.md).
 
 For the web build on Ubuntu, use Node 24, npm, Clang and LLD 19, sqlite3 and Google Chrome. Put `/usr/lib/llvm-19/bin` on PATH. Set `CHROME` if the Chrome executable is elsewhere. Run `make web` to compile the module, test it offline in Chromium and package the HTML.
 
