@@ -1,0 +1,234 @@
+namespace bloody_sqlite_browser
+
+const PAGE: u64 = 50
+const OBJECTS: u64 = 60
+const SAMPLE: str = "SELECT name, type\nFROM sqlite_schema\nWHERE type IN ('table', 'view')\nORDER BY name;"
+
+struct Grid {
+    columns: Vec<str> = []
+    rows: Vec<Vec<str>> = []
+    more: bool = false
+    status: str = ""
+    error: str = ""
+}
+
+fn fetch(path: str, sql: str, writable: bool, cap: u64) -> Grid
+    needs { std.sys.Fs, std.sys.Random, std.sys.Clock } {
+    if path == ":memory:" { return Grid { error: "Enter a file path for a persistent database." } }
+    let data = try { bloody_db.query(path, sql, !writable, [], cap)? } catch {
+        err => return Grid { error: bsqlite.error_text(err) }
+    }
+    let out = Grid { more: data.more }
+    for col in data.columns { out.columns.push(col.clone()) }
+    for cells in data.rows {
+        let row: Vec<str> = []
+        for cell in cells { row.push(bloody_db.display(cell, "NULL")) }
+        out.rows.push(move row)
+    }
+    if out.columns.len() == 0 { out.status = "Statement completed. Rows changed: ${data.changes}" }
+    out
+}
+
+fn catalogue(path: str, writable: bool) -> Grid needs { std.sys.Fs, std.sys.Random, std.sys.Clock } {
+    fetch(path, "SELECT name, type, sql FROM sqlite_schema WHERE type IN ('table','view') AND name NOT GLOB 'sqlite_*' ORDER BY name LIMIT 10001", writable, 10000)
+}
+
+fn browse(path: str, name: str, offset: u64) -> Grid needs { std.sys.Fs, std.sys.Random, std.sys.Clock } {
+    let table = bloody_db.identifier(name)
+    fetch(path, "SELECT * FROM $table LIMIT 51 OFFSET $offset", false, PAGE)
+}
+
+fn execute(path: str, sql: str, writable: bool) -> Grid needs { std.sys.Fs, std.sys.Random, std.sys.Clock } {
+    fetch(path, sql, writable, 500)
+}
+
+enum Tab { Data, Schema, Sql }
+enum Action {
+    Path(str)
+    Open(bool)
+    Filter(str)
+    Objects(u64)
+    Select(u64)
+    Switch(Tab)
+    Edit(ui.EditorChange)
+    Run
+    Confirm
+    Cancel
+    Page(u64)
+    Columns(u64)
+    Inspect { row: u64, column: u64 }
+    Dismiss
+}
+
+struct Browser {
+    editor: ui.SharedDocument
+    pane: ui.authority.Owner
+    path: str = ""
+    opened: bool = false
+    writable: bool = false
+    pending: bool = false
+    schema: Grid = Grid {}
+    filter: str = ""
+    matches: Vec<u64> = []
+    first: u64 = 0
+    selected: u64 = 0
+    tab: Tab = .Data
+    result: Grid = Grid {}
+    offset: u64 = 0
+    left: u64 = 0
+    inspected: Option<(u64, u64)> = .None
+}
+
+fn new_browser() -> Option<Browser> {
+    let editor = ui.SharedDocument.new(ui.key("query"), SAMPLE.clone(), ui.doc.HistoryLimit {}, 1)?
+    let pane = editor.mount(ui.key("query-pane"), 1)?
+    .Some(Browser { editor: move editor, pane })
+}
+
+fn filter_objects(mut b: Browser) {
+    b.first = 0
+    b.matches = []
+    let needle = b.filter.lower()
+    for i in 0..b.schema.rows.len() {
+        if needle == "" || b.schema.rows[i][0].lower().contains(needle) { b.matches.push(i) }
+    }
+}
+
+fn reset_view(mut b: Browser) {
+    b.pending = false
+    b.inspected = .None
+    b.offset = 0
+    b.left = 0
+    b.result = Grid {}
+}
+
+fn change_path(mut b: Browser, move path: str) {
+    reset_view(mut b)
+    b.path = move path
+    b.opened = false
+    b.writable = false
+    b.schema = Grid {}
+    b.matches = []
+    b.filter = ""
+    b.first = 0
+    b.selected = 0
+    b.tab = .Data
+}
+
+fn load_rows(mut b: Browser, offset: u64)
+    needs { std.sys.Fs, std.sys.Random, std.sys.Clock, std.sys.Stdio } {
+    if !b.opened || b.selected >= b.schema.rows.len() { return }
+    b.result = browse(b.path, b.schema.rows[b.selected][0], offset)
+    b.offset = offset
+    b.inspected = .None
+}
+
+fn connect_file(mut b: Browser, writable: bool)
+    needs { std.sys.Fs, std.sys.Random, std.sys.Clock, std.sys.Stdio } {
+    let path = b.path.clone()
+    change_path(mut b, move path)
+    if b.path == "" {
+        b.schema.error = "Enter the path to a SQLite file."
+        return
+    }
+    b.schema = catalogue(b.path, writable)
+    if b.schema.error != "" { return }
+    b.opened = true
+    b.writable = writable
+    filter_objects(mut b)
+    if b.schema.rows.len() == 0 { b.tab = .Sql }
+    else { load_rows(mut b, 0) }
+}
+
+fn run_sql(mut b: Browser)
+    needs { std.sys.Fs, std.sys.Random, std.sys.Clock, std.sys.Stdio } {
+    reset_view(mut b)
+    b.result = execute(b.path, b.editor.text(), b.writable)
+    if b.writable {
+        // Refresh the catalogue, never the last query. A write must run only once.
+        b.schema = catalogue(b.path, true)
+        b.selected = 0
+        b.filter = ""
+        filter_objects(mut b)
+    }
+}
+
+fn dispatch(mut b: Browser, move action: Action)
+    needs { std.sys.Fs, std.sys.Random, std.sys.Clock, std.sys.Stdio } {
+    match move action {
+        .Path(path) => change_path(mut b, move path)
+        .Open(write) => connect_file(mut b, write)
+        .Filter(value) => { b.filter = move value; filter_objects(mut b) }
+        .Objects(first) => { if first < b.matches.len() { b.first = first } }
+        .Select(index) => {
+            if index >= b.schema.rows.len() { return }
+            reset_view(mut b)
+            b.selected = index
+            if !(b.tab is .Schema) { b.tab = .Data; load_rows(mut b, 0) }
+        }
+        .Switch(tab) => {
+            if !b.opened { return }
+            reset_view(mut b)
+            b.tab = move tab
+            if b.tab is .Data { load_rows(mut b, 0) }
+        }
+        .Edit(change) => { b.pending = false; let _ = b.editor.apply_change(change) }
+        .Run => {
+            if !b.opened || !(b.tab is .Sql) { return }
+            if b.editor.text().trim() == "" {
+                b.result = Grid { error: "Enter a SQL statement." }
+            } else if b.writable { b.pending = true }
+            else { run_sql(mut b) }
+        }
+        .Confirm => {
+            if b.pending && b.opened && b.writable && b.tab is .Sql { run_sql(mut b) }
+        }
+        .Cancel => b.pending = false
+        .Page(offset) => {
+            b.inspected = .None
+            if b.tab is .Data { load_rows(mut b, offset) }
+            else if offset < b.result.rows.len() { b.offset = offset }
+        }
+        .Columns(left) => { if left < b.result.columns.len() { b.left = left } }
+        .Inspect { row, column } => {
+            if row < b.result.rows.len() && column < b.result.columns.len() {
+                b.inspected = .Some((row, column))
+            }
+        }
+        .Dismiss => b.inspected = .None
+    }
+}
+
+fn window(_b: Browser, mut sh: ui.app.Shell<ui.app.Main, Action>) {
+    sh.window_with(ui.app.MAIN, "Bloody SQLite Browser", ui.app.WindowSpec {
+        kind: .Standard {
+            initial_size: ui.Size.new(1180.0, 760.0)
+            min: .Some(ui.Size.new(860.0, 560.0))
+        }
+        capacity: 1536
+    })
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Random, std.sys.Clock, std.sys.Stdio } {
+    let .Some(b) = new_browser() else { return 2 }
+    let args = std.os.args()
+    if args.len() > 0 {
+        change_path(mut b, args[0].clone())
+        connect_file(mut b, false)
+    }
+    provide { ui.WindowHost } {
+        let runner = ui.app.Runner.open<ui.app.Main, Action>()
+        defer runner.close()
+        while runner.next(
+            mut b, window,
+            |_, state, mut v| { draw(state, mut v) },
+            |mut state, move action, mut _commands| { dispatch(mut state, move action) },
+        ) {
+            if runner.has_open_error(ui.app.MAIN) {
+                std.sys.Stdio.eprintln("Could not open a native window. Check the graphics driver and Blood UI dependencies.")
+                return 2
+            }
+        }
+        0
+    }
+}
