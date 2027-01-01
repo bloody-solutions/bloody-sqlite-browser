@@ -25,7 +25,7 @@ fn query(image: [u8], sql: str, write: bool, seed: [u8], limit: u64) -> (bloody_
     let rows = bloody_db.run(mut db, sql, [], limit)?
     if db.is_in_transaction() { fail bsqlite.Error.Transaction }
     let next: Vec<u8> = if write { db.export_bytes()? } else { [] }
-    if next.len() > 33554432 { fail bsqlite.Error.Limit }
+    if next.len() > 33554432 { fail bsqlite.Error.ResourceLimit }
     (move rows, move next)
 }
 
