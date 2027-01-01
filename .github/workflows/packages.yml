@@ -39,8 +39,6 @@ jobs:
           name: package-linux
           path: dist/*.tar.gz
           if-no-files-found: error
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with: { name: metrics-linux, path: src/bench-desktop.md, if-no-files-found: error }
 
   macos:
     runs-on: macos-15
@@ -80,5 +78,21 @@ jobs:
           name: package-web
           path: bloody-sqlite-browser-*-web-wasm32.*
           if-no-files-found: error
+  comparison:
+    needs: [web, linux]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { persist-credentials: false }
+      - uses: anomalyco/blood/.github/actions/setup-blood@c28f09053cb2fdabfd3bd6ee6aa8222ad3614309
+        with: { cache-packages: true }
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with: { node-version: '24' }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: { pattern: 'package-*', path: packages, merge-multiple: true }
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends sqlite3 libwayland-client0 libxcb-randr0 libxkbcommon0 libvulkan1 libharfbuzz0b libfontconfig1
+          make compare-packages
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with: { name: metrics-web, path: bench-web.md, if-no-files-found: error }
+        with: { name: comparison, path: "BENCHMARKS.md\ncomparison.svg", if-no-files-found: error }
