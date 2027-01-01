@@ -1,0 +1,74 @@
+namespace bloody_sqlite_browser
+
+// Style IDs belong to the current frame.
+@derive(Copy)
+struct Paint {
+    base: ui.StyleId
+    panel: ui.StyleId
+    body: ui.StyleId
+    muted: ui.StyleId
+    heading: ui.StyleId
+    accent: ui.StyleId
+    title: ui.StyleId
+    code: ui.StyleId
+    field: ui.StyleId
+    button: ui.StyleId
+    primary: ui.StyleId
+    current: ui.StyleId
+    entry: ui.StyleId
+    header: ui.StyleId
+    cell: ui.StyleId
+    alternate: ui.StyleId
+    chosen: ui.StyleId
+    rule: ui.StyleId
+}
+
+fn rgb(r: u8, g: u8, b: u8) -> ui.Color { ui.Color.srgb(r, g, b, 1.0) }
+
+fn paints(mut v: ui.View<Action>) -> Paint {
+    let white = rgb(241, 242, 246)
+    let grey = rgb(169, 174, 188)
+    let tint = rgb(255, 128, 149)
+    let red = rgb(191, 30, 66)
+    let active = rgb(72, 30, 46)
+    let panel = rgb(27, 28, 35)
+    let surface = rgb(35, 37, 45)
+    let hover = rgb(49, 51, 62)
+    let border = rgb(58, 60, 73)
+    let plain = ui.Style { color: .Some(white), font: ui.Font.sized(14.0, ui.FACE_REGULAR) }
+    let label = ui.Style { font: ui.Font.sized(13.0, ui.FACE_SEMIBOLD), ..plain }
+    let mono = ui.Style { font: ui.Font.sized(13.0, ui.FACE_MONO), ..plain }
+    let button = ui.Style {
+        bg: .Some(surface), hover_bg: .Some(hover), pressed_bg: .Some(active)
+        radius: 6.0, pad: ui.Insets.xy(12.0, 7.0), ..label
+    }
+    let cell = ui.Style {
+        bg: .Some(panel), hover_bg: .Some(hover), pressed_bg: .Some(active)
+        text_align: .Some(.Left), pad: ui.Insets.xy(9.0, 3.0), ..mono
+    }
+    Paint {
+        base: v.style(ui.Style { bg: .Some(rgb(19, 20, 25)) })
+        panel: v.style(ui.Style { bg: .Some(panel), clip_children: true })
+        body: v.style(plain)
+        muted: v.style(ui.Style { color: .Some(grey), font: ui.Font.sized(12.0, ui.FACE_MEDIUM) })
+        heading: v.style(label)
+        accent: v.style(ui.Style { color: .Some(tint), ..label })
+        title: v.style(ui.Style { font: ui.Font.sized(20.0, ui.FACE_SEMIBOLD), ..plain })
+        code: v.style(mono)
+        field: v.style(ui.Style {
+            bg: .Some(rgb(15, 16, 20)), border: .Some(border), border_w: 1.0
+            caret_ink: .Some(tint), radius: 6.0, pad: ui.Insets.xy(11.0, 8.0), ..mono
+        })
+        button: v.style(button)
+        primary: v.style(ui.Style {
+            bg: .Some(red), hover_bg: .Some(rgb(211, 38, 77)), pressed_bg: .Some(rgb(155, 21, 54)), ..button
+        })
+        current: v.style(ui.Style { color: .Some(tint), bg: .Some(active), ..button })
+        entry: v.style(ui.Style { bg: .Some(panel), ..button })
+        header: v.style(ui.Style { bg: .Some(hover), pad: ui.Insets.xy(9.0, 4.0), ..label })
+        cell: v.style(cell)
+        alternate: v.style(ui.Style { bg: .Some(rgb(31, 33, 40)), ..cell })
+        chosen: v.style(ui.Style { color: .Some(tint), bg: .Some(active), ..cell })
+        rule: v.style(ui.Style { bg: .Some(red), radius: 2.0 })
+    }
+}

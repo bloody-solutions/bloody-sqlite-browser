@@ -8,7 +8,7 @@ Package {
             name: "bloody_db"
             source: .Git {
                 url: "https://github.com/bloody-solutions/bloody-sqlite.git"
-                rev: "1234c8cb1916f24b2e8f2a7fe9a5ee8e7e7bb24f"
+                rev: "6ddafbf800f464aa298c6bf65d60d0eb471784ec"
                 path: "lib"
             }
             caps: [.Clock, .Fs, .Random, .Stdio]

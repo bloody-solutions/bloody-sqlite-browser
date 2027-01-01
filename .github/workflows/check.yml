@@ -2,50 +2,64 @@ name: CI
 on:
   push:
     branches: [main]
-    paths-ignore: ['**.md']
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  desktop:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-15, ubuntu-24.04]
-    runs-on: ${{ matrix.os }}
+  checks:
+    uses: bloody-solutions/.github/.github/workflows/blood.yml@357cd0dec71b4e43fe01235b5e11a9a78c92e656
+    with:
+      target: ci
+      packages: sqlite3
+      cache-packages: true
+      parallel: true
+
+  macos:
+    runs-on: macos-15
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Set up Clang for Linux headless checks
-        if: runner.os == 'Linux'
-        run: |
-          if ! command -v clang-19; then
-            sudo apt-get update -qq
-            sudo apt-get install -y --no-install-recommends clang-19
-          fi
-          echo 'BLOOD_CC=/usr/bin/clang-19' >> "$GITHUB_ENV"
       - uses: anomalyco/blood/.github/actions/setup-blood@c28f09053cb2fdabfd3bd6ee6aa8222ad3614309
         with:
           cache-packages: true
-      - name: Check packages
-        run: |
-          blood pkg lock
-          blood check
-      - name: Test the interface and database together
-        run: blood test --engine native
-      - name: Build native desktop client
-        run: blood build --release -o ./bloody-sqlite-browser
-      - name: Package Apple Silicon build
-        if: runner.os == 'macOS'
-        run: tar -czf bloody-sqlite-browser-macos-arm64.tar.gz bloody-sqlite-browser
+      - run: make -j2 package
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: runner.os == 'macOS'
         with:
-          name: bloody-sqlite-browser-macos-arm64
-          path: bloody-sqlite-browser-macos-arm64.tar.gz
+          name: bloody-sqlite-browser-packages
+          path: |
+            bloody-sqlite-browser-*-macos-arm64.tar.gz
           if-no-files-found: error
+
+  release:
+    if: github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v')
+    needs: [checks, macos]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: bloody-sqlite-browser-packages
+      - name: Publish the tested tag with every package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          files=("bloody-sqlite-browser-$version-macos-arm64.tar.gz")
+          for file in "${files[@]}"; do test -s "$file"; done
+          options=()
+          if [[ "$version" == *-* ]]; then options+=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "bloody-sqlite-browser $GITHUB_REF_NAME" "${options[@]}" \
+            --notes "Native Blood desktop client for macOS arm64. Browse SQLite files, inspect schemas and run SQL. Unnotarised. First release. No migration needed." \
+            "${files[@]}"

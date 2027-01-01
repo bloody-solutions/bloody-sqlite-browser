@@ -1,0 +1,70 @@
+namespace bloody_sqlite_browser
+
+// Stop at a character boundary when shortening a cell for display.
+fn preview(value: str, cap: u64) -> str {
+    if value.len() <= cap { return value.clone() }
+    let bytes: [u8] = value
+    let end = cap
+    while end > 0 && bytes[end] >= 128 && bytes[end] < 192 { end -= 1 }
+    "${value[..end]}..."
+}
+
+fn columns_for(width: f32) -> u64 {
+    if width >= 1320.0 { return 6 }
+    if width >= 1130.0 { return 5 }
+    if width >= 950.0 { return 4 }
+    3
+}
+
+fn grid(b: Browser, mut v: ui.View<Action>, p: Paint) {
+    let total = b.result.columns.len()
+    let count = b.result.rows.len()
+    let start = if b.tab is .Sql { b.offset } else { 0u64 }
+    let end = std.num.min<u64>(start + PAGE, count)
+    let width = columns_for(v.width())
+    let right = std.num.min<u64>(b.left + width, total)
+    v.row("head", ui.Box { gap: 1.0, align: .Center }) { mut v =>
+        v.text_box("number", "#", .Fixed(56.0), .Fixed(30.0), p.header)
+        for col in b.left..right {
+            v.text_box("h$col", preview(b.result.columns[col], 36), .Fill, .Fixed(30.0), p.header)
+        }
+    }
+    v.scroll("rows-${b.selected}-${b.offset}", ui.Box { h: .Fill, gap: 1.0 }) { mut v =>
+        if count == 0 { v.text("empty", "No rows", p.muted) }
+        for i in start..end {
+            v.row_ix(i, ui.Box { gap: 1.0, align: .Center }) { mut v =>
+                let number = b.offset + i - start + 1
+                v.text_box("number", "$number", .Fixed(56.0), .Fixed(29.0), p.muted)
+                for col in b.left..right {
+                    let style = if i % 2 == 0 { p.cell } else { p.alternate }
+                    if b.inspected is .Some(cell) && cell.0 == i && cell.1 == col { style = p.chosen }
+                    v.button_box("c$col", preview(b.result.rows[i][col], 48), .Fill, .Fixed(29.0),
+                        style, .Inspect { row: i, column: col })
+                }
+            }
+        }
+    }
+    if b.inspected is .Some(cell) {
+        v.row("detail", ui.Box { gap: 10.0, align: .Center, style: p.panel, pad: ui.Insets.all(10.0) }) { mut v =>
+            v.scroll("value-${cell.0}-${cell.1}", ui.Box { h: .Fixed(65.0) }) { mut v =>
+                v.text_box("value", preview(b.result.rows[cell.0][cell.1], 16384), .Fill, .Hug, p.code)
+            }
+            v.button_styled("dismiss", "Close", p.button, .Dismiss)
+        }
+    }
+    v.row("pager", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+        let last = b.offset + end - start
+        if end > start { v.text("range", "Rows ${b.offset + 1} to $last", p.muted) }
+        if b.offset >= PAGE { v.button_styled("prev", "Previous", p.button, .Page(b.offset - PAGE)) }
+        if (b.tab is .Data && b.result.more) || end < count {
+            v.button_styled("next", "Next", p.button, .Page(b.offset + PAGE))
+        }
+        v.space()
+        if b.left > 0 {
+            let from = if b.left > width { b.left - width } else { 0u64 }
+            v.button_styled("left", "<", p.button, .Columns(from))
+        }
+        v.text("columns", "Columns ${b.left + 1} to $right of $total", p.muted)
+        if right < total { v.button_styled("right", ">", p.button, .Columns(right)) }
+    }
+}

@@ -1,0 +1,33 @@
+namespace bloody_sqlite_browser
+
+test "browse a saved database, confirm SQL and reset access on file change" {
+    provide { std.sys.MemFs, std.sys.Clock.Live, std.sys.Random.Live, std.sys.Stdio.Capture } {
+        let .Some(b) = new_browser() else { assert false; return }
+        let path = "/library.db"
+        assert execute(path, "CREATE TABLE books(title TEXT)", true).error == ""
+        assert execute(path, "INSERT INTO books VALUES('Dubliners')", true).error == ""
+        dispatch(mut b, .Path(path.clone()))
+        dispatch(mut b, .Open(false))
+        assert b.opened && !b.writable
+        assert b.result.rows[0][0] == "Dubliners"
+        dispatch(mut b, .Inspect { row: 0, column: 0 })
+        assert b.inspected is .Some
+        assert render_frame(b) > 0
+        dispatch(mut b, .Switch(.Sql))
+        dispatch(mut b, .Run)
+        assert !b.pending && b.result.rows[0][0] == "books"
+        dispatch(mut b, .Open(true))
+        dispatch(mut b, .Switch(.Sql))
+        dispatch(mut b, .Run)
+        assert b.pending && b.result.rows.len() == 0
+        dispatch(mut b, .Confirm)
+        assert !b.pending && b.result.rows[0][0] == "books"
+        dispatch(mut b, .Run)
+        assert b.pending
+        dispatch(mut b, .Path("/other.db"))
+        dispatch(mut b, .Confirm)
+        assert !b.opened && !b.pending && !b.writable
+        assert b.result.rows.len() == 0 && b.schema.rows.len() == 0
+        assert render_frame(b) > 0
+    }
+}

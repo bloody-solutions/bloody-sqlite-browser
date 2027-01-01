@@ -1,0 +1,85 @@
+namespace bloody_sqlite_browser
+
+fn load_rows(mut b: Browser, offset: u64)
+    needs { std.sys.Fs, std.sys.Random, std.sys.Clock, std.sys.Stdio } {
+    if !b.opened || b.selected >= b.schema.rows.len() { return }
+    b.result = browse(b.path, b.schema.rows[b.selected][0], offset)
+    b.offset = offset
+    b.inspected = .None
+}
+
+fn connect_file(mut b: Browser, writable: bool)
+    needs { std.sys.Fs, std.sys.Random, std.sys.Clock, std.sys.Stdio } {
+    let path = b.path.clone()
+    change_path(mut b, move path)
+    if b.path == "" {
+        b.schema.error = "Enter the path to a SQLite file."
+        return
+    }
+    b.schema = catalogue(b.path, writable)
+    if b.schema.error != "" { return }
+    b.opened = true
+    b.writable = writable
+    filter_objects(mut b)
+    if b.schema.rows.len() == 0 { b.tab = .Sql }
+    else { load_rows(mut b, 0) }
+}
+
+fn run_sql(mut b: Browser)
+    needs { std.sys.Fs, std.sys.Random, std.sys.Clock, std.sys.Stdio } {
+    reset_view(mut b)
+    b.result = execute(b.path, b.editor.text(), b.writable)
+    if b.writable {
+        // Refresh the catalogue, never the last query. A write must run only once.
+        b.schema = catalogue(b.path, true)
+        b.selected = 0
+        b.filter = ""
+        filter_objects(mut b)
+    }
+}
+
+fn dispatch(mut b: Browser, move action: Action)
+    needs { std.sys.Fs, std.sys.Random, std.sys.Clock, std.sys.Stdio } {
+    match move action {
+        .Path(path) => change_path(mut b, move path)
+        .Open(write) => connect_file(mut b, write)
+        .Filter(value) => { b.filter = move value; filter_objects(mut b) }
+        .Objects(first) => { if first < b.matches.len() { b.first = first } }
+        .Select(index) => {
+            if index >= b.schema.rows.len() { return }
+            reset_view(mut b)
+            b.selected = index
+            if !(b.tab is .Schema) { b.tab = .Data; load_rows(mut b, 0) }
+        }
+        .Switch(tab) => {
+            if !b.opened { return }
+            reset_view(mut b)
+            b.tab = move tab
+            if b.tab is .Data { load_rows(mut b, 0) }
+        }
+        .Edit(change) => { b.pending = false; let _ = b.editor.apply_change(change) }
+        .Run => {
+            if !b.opened || !(b.tab is .Sql) { return }
+            if b.editor.text().trim() == "" {
+                b.result = Grid { error: "Enter a SQL statement." }
+            } else if b.writable { b.pending = true }
+            else { run_sql(mut b) }
+        }
+        .Confirm => {
+            if b.pending && b.opened && b.writable && b.tab is .Sql { run_sql(mut b) }
+        }
+        .Cancel => b.pending = false
+        .Page(offset) => {
+            b.inspected = .None
+            if b.tab is .Data { load_rows(mut b, offset) }
+            else if offset < b.result.rows.len() { b.offset = offset }
+        }
+        .Columns(left) => { if left < b.result.columns.len() { b.left = left } }
+        .Inspect { row, column } => {
+            if row < b.result.rows.len() && column < b.result.columns.len() {
+                b.inspected = .Some((row, column))
+            }
+        }
+        .Dismiss => b.inspected = .None
+    }
+}

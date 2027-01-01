@@ -1,0 +1,44 @@
+namespace bloody_sqlite_browser
+
+/// Exercise the SQL pane's read-only data path without opening a window.
+/// The fixture uses plain fields without tabs, line breaks or binary data.
+fn bench_query(args: Vec<str>) -> u8
+    needs { std.sys.Fs, std.sys.Random, std.sys.Clock, std.sys.Stdio } {
+    if args.len() != 3 {
+        std.sys.Stdio.eprintln("Usage: bloody-sqlite-browser --bench DB SQL")
+        return 2
+    }
+    let result = execute(args[1], args[2], false)
+    if result.error != "" {
+        std.sys.Stdio.eprintln(result.error)
+        return 1
+    }
+    if result.more || result.columns.len() == 0 {
+        std.sys.Stdio.eprintln("Expected a query returning at most 500 rows.")
+        return 1
+    }
+    let out = std.bytes.Bytes.new()
+    for row in result.rows {
+        out.push_str(std.text.join(row, "\t"))
+        out.push_str("\n")
+    }
+    try { std.sys.Stdio.write_out(out.view_of())? } catch { _ => return 1 }
+    0
+}
+
+test "benchmark refuses writes and truncation, then emits complete rows only" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, std.sys.Stdio.Capture } {
+        let path = "/test.db"
+        assert execute(path, "CREATE TABLE t(id INTEGER PRIMARY KEY)", true).error == ""
+        assert execute(path, "INSERT INTO t VALUES(1),(2),(3),(4),(5),(6),(7),(8),(9)", true).error == ""
+        assert bench_query(["--bench"]) == 2
+        assert bench_query(["--bench", path.clone(), "DELETE FROM t"]) == 1
+        let many = "SELECT a.id FROM t a, t b, t c"
+        let preview = execute(path, many, false)
+        assert preview.error == ""
+        assert preview.more && preview.rows.len() == 500
+        assert bench_query(["--bench", path.clone(), many]) == 1
+        assert bench_query(["--bench", path.clone(), "SELECT count(*), max(id) FROM t"]) == 0
+        assert (std.sys.Stdio.Capture.stdout_text() ?? "") == "9\t9\n"
+    }
+}
