@@ -14,19 +14,25 @@ try {
   const visible = text => page.getByText(text, {exact:true}).first().waitFor()
   await page.goto(new URL('../.build/Bloody-SQLite.html', import.meta.url).href)
   await visible('Dubliners')
-  const menu = page.getByLabel('Theme')
+  const docs = (await page.locator('#mode').count()) === 1
+  const menu = page.locator('#theme')
+  const radio = name => page.getByRole('radio',{name,exact:true})
+  const choose = name => docs ? radio(name).check() : menu.selectOption(name)
+  if (docs) assert.equal(await menu.count(), 0)
   async function checkTheme(selected, active) {
     await page.locator('html[data-theme=' + active + ']').waitFor()
-    assert.equal(await menu.inputValue(), selected)
+    if (docs) assert.ok(await radio(selected).isChecked())
+    else assert.equal(await menu.inputValue(), selected)
     const icon = decodeURIComponent(await page.locator('#icon').getAttribute('href'))
-    assert.ok(icon.includes(active === 'dark' ? '#ff737b' : '#a10c2f'))
+    const colours = docs ? ['#ff4b57','#a00019'] : ['#ff737b','#a10c2f']
+    assert.ok(icon.includes(colours[active === 'dark' ? 0 : 1]))
   }
   await page.emulateMedia({colorScheme:'dark'})
   await checkTheme('System','dark')
   await page.emulateMedia({colorScheme:'light'})
   await checkTheme('System','light')
   for (const [mode,opposite] of [['Dark','light'],['Light','dark']]) {
-    await menu.selectOption(mode)
+    await choose(mode)
     await page.emulateMedia({colorScheme:mode.toLowerCase()})
     await page.emulateMedia({colorScheme:opposite})
     await checkTheme(mode,mode.toLowerCase())
@@ -34,7 +40,7 @@ try {
     await visible('Dubliners')
     await checkTheme(mode,mode.toLowerCase())
   }
-  await menu.selectOption('System')
+  await choose('System')
   await page.reload()
   await visible('Dubliners')
   await checkTheme('System','dark')
