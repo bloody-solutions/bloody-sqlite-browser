@@ -2,6 +2,12 @@
 
 Browse SQLite files on Linux, macOS or offline in a browser. Both clients use the same [Blood database library](https://github.com/bloody-solutions/bloody-sqlite) and Blood's bsqlite engine.
 
+## Try SQL in your browser
+
+[Open the playground](https://bloody-solutions.github.io/bloody-sqlite-browser/play/) or [start with books published since 2000](https://bloody-solutions.github.io/bloody-sqlite-browser/play/?example=recent). Choose **Run read-only**. The second example returns Milkman and Small Things Like These. Change 2000 to 1950 and run it again to include The Country Girls.
+
+The [live docs](https://bloody-solutions.github.io/bloody-sqlite-browser/) also let you run the app inline. Hiding it keeps your session. A new tab starts with a fresh sample. Files and queries stay on your device. Use **Download copy** before leaving to keep changes.
+
 ## Choose a download
 
 Get [v0.2.0](https://github.com/bloody-solutions/bloody-sqlite-browser/releases/tag/v0.2.0). Existing databases need no migration.
