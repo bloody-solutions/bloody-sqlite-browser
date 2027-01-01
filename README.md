@@ -28,3 +28,11 @@ blood build --release -o ./bloody-sqlite-browser
 ```
 
 [GitHub Actions](https://github.com/bloody-solutions/bloody-sqlite-browser/actions/workflows/check.yml) checks macOS and Linux. Successful macOS jobs include a command-line executable for Apple Silicon. Extract the ZIP and the enclosed tar archive before launching it. The build is unnotarised.
+
+## Version and platforms
+
+The desktop app uses SemVer 0.1.0. Its release target is macOS arm64. CI builds and tests on macOS 15 arm64 and Ubuntu 24.04 x86-64. Linux is a headless test host. Run `make -j2 check` with Make and the tools above. Install sqlite3 for [benchmarks](BENCHMARKS.md).
+
+- The public CLI is `bloody-sqlite-browser [DB]` or `bloody-sqlite-browser --version`. The optional path opens read-only. The app exports no library API.
+- `--bench DB SQL` is a test hook for the SQL pane. It prints simple rows as TSV and refuses truncated results.
+- For a release, tag a tested commit with `v` and the manifest version. CI tests both hosts and checks the tag, binary version and architecture before publishing the macOS archive. Never move a published tag.
