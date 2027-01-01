@@ -41,7 +41,8 @@ jobs:
           if-no-files-found: error
 
   macos:
-    runs-on: macos-15
+    runs-on: macos-26
+    env: { MACOSX_DEPLOYMENT_TARGET: '15.0' }
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -49,6 +50,7 @@ jobs:
       - uses: anomalyco/blood/.github/actions/setup-blood@c28f09053cb2fdabfd3bd6ee6aa8222ad3614309
         with: { cache-packages: true }
       - run: make -j2 package
+      - run: vtool -show-build ./bloody-sqlite-browser
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: package-macos
