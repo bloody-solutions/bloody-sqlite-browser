@@ -1,6 +1,8 @@
 BINARY := bloody-sqlite-browser
+VERSION := $(shell awk -F'"' '/^[[:space:]]*version:/ {print $$2}' package.blood)
+ARCHIVE := $(BINARY)-$(VERSION)-macos-arm64.tar.gz
 
-.PHONY: all lock build check lines types test bench ci package
+.PHONY: version all lock build check lines types test bench ci package
 all: build
 
 lock:
@@ -18,7 +20,7 @@ types: lock
 test: lock
 	blood test --engine native
 
-check: lines types test build
+check: lines types test build version
 
 # Finish compilation and tests before timing either executable.
 bench: check
@@ -31,5 +33,12 @@ bench: check
 
 ci: bench
 
+version: build
+	test -n "$(VERSION)"
+	test "$$(./$(BINARY) --version)" = "$(BINARY) $(VERSION)"
+	@if [ "$$GITHUB_REF_TYPE" = tag ]; then test "$$GITHUB_REF_NAME" = "v$(VERSION)"; fi
+
 package: check
-	tar -czf $(BINARY)-macos-arm64.tar.gz $(BINARY)
+	test "$$(uname -sm)" = "Darwin arm64"
+	test "$$(lipo -archs ./$(BINARY))" = arm64
+	tar -czf $(ARCHIVE) $(BINARY)
