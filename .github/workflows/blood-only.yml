@@ -1,0 +1,17 @@
+name: Blood only
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: blood-only-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  policy:
+    uses: bloody-solutions/.github/.github/workflows/blood-only.yml@077df59342489285abf98096dde05e5a825961ff
