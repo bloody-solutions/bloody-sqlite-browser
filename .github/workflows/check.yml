@@ -36,20 +36,19 @@ jobs:
     runs-on: ubuntu-24.04
     permissions: { contents: write }
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with: { pattern: 'metrics-*', merge-multiple: true }
-      - name: Save both successful comparisons on the tested branch
-        env:
-          GH_TOKEN: ${{ github.token }}
+        with: { name: comparison }
+      - name: Save chart and timings together on the tested branch
         run: |
-          repo="repos/$GITHUB_REPOSITORY"
-          test "$(gh api "$repo/commits/main" --jq .sha)" = "$GITHUB_SHA" || exit 0
-          cat bench-desktop.md bench-web.md > report.md
-          echo "[Recorded run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)" >> report.md
-          test "$(wc -l < report.md)" -le 100
-          sha=$(gh api "$repo/contents/BENCHMARKS.md?ref=$GITHUB_SHA" --jq .sha)
-          gh api -X PUT "$repo/contents/BENCHMARKS.md" -f sha="$sha" -f branch=main \
-            -f message="Record desktop and WASM benchmarks for $GITHUB_SHA" -f content="$(base64 -w0 report.md)"
+          test -s comparison.svg && test -s BENCHMARKS.md
+          test "$(wc -l < BENCHMARKS.md)" -le 100
+          test "$(wc -l < comparison.svg)" -le 100
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- BENCHMARKS.md comparison.svg
+          git commit -m "Record desktop and WASM benchmarks for $GITHUB_SHA"
+          git push origin HEAD:main
   tag:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.tag != ''
     needs: [version, checks, builds]
