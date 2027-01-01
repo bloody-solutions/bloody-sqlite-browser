@@ -5,6 +5,8 @@ const SAMPLE: str = "SELECT name, type\nFROM sqlite_schema\nWHERE type IN ('tabl
 
 enum Tab { Data, Schema, Sql }
 enum Action {
+    CycleTheme
+    SystemChanged
     Path(str)
     Open(bool)
     Filter(str)
@@ -22,6 +24,7 @@ enum Action {
 }
 
 struct Browser {
+    appearance: Appearance = Appearance {}
     editor: ui.SharedDocument
     pane: ui.authority.Owner
     path: str = ""
