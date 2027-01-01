@@ -24,12 +24,7 @@ check: lines types test build version
 
 # Finish compilation and tests before timing either executable.
 bench: check
-	git rev-parse HEAD
-	uname -smr
-	@if command -v lscpu >/dev/null; then lscpu | grep -E '^(Model name|CPU\(s\)):'; else sysctl -n machdep.cpu.brand_string; fi
-	blood --version
-	sqlite3 --version
-	blood run bench.blood -- ./$(BINARY) --bench
+	bash measure.sh desktop ./$(BINARY) $(VERSION)
 
 ci: bench
 
@@ -42,3 +37,25 @@ package: check
 	test "$$(uname -sm)" = "Darwin arm64"
 	test "$$(lipo -archs ./$(BINARY))" = arm64
 	tar -czf $(ARCHIVE) $(BINARY)
+
+.PHONY: web web-core web-test linux-smoke
+web-core:
+	cd web && blood pkg lock && blood check && blood test --engine native
+	cd web && blood build sqlite_web --target wasm32-unknown-unknown --emit cdylib --opt 2 -o client.wasm
+
+web-test: web-core
+	mkdir -p .build
+	cd .build && node ../web/package.mjs $(VERSION)
+	test "$$(sqlite3 .build/copy.db 'PRAGMA integrity_check')" = ok
+	npm install --no-save --ignore-scripts --prefix web playwright-core@1.56.1
+	cd .build && node ../web/smoke.mjs
+
+web: web-test
+	cp .build/Bloody-SQLite.html $(BINARY)-$(VERSION)-web-wasm32.html
+	cp web/client.wasm $(BINARY)-$(VERSION)-web-wasm32.wasm
+	cp web/package.mjs web/query.mjs
+	chmod +x web/query.mjs
+	bash measure.sh web ./web/query.mjs $(VERSION)
+
+linux-smoke:
+	xvfb-run -a bash -ec '"$(APP)" & pid=$$!; trap "kill $$pid || true" EXIT; timeout 30 xdotool search --sync --onlyvisible --name "^Bloody SQLite Browser$$"; kill -0 $$pid'
