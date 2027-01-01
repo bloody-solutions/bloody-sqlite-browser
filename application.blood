@@ -1,16 +1,18 @@
 namespace bloody_sqlite_browser
 
-fn window(_b: Browser, mut sh: ui.app.Shell<ui.app.Main, Action>) {
+fn window(b: Browser, mut sh: ui.app.Shell<ui.app.Main, Action>) {
+    if b.appearance.mode == "System" { sh.every("appearance", std.time.millis(1000), .SystemChanged) }
     sh.window_with(ui.app.MAIN, "Bloody SQLite Browser", ui.app.WindowSpec {
         kind: .Standard {
             initial_size: ui.Size.new(1180.0, 760.0)
             min: .Some(ui.Size.new(860.0, 560.0))
         }
         capacity: 1536
+        theme: if b.appearance.dark { .Dark } else { .Light }
     })
 }
 
-pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Random, std.sys.Clock, std.sys.Stdio } {
+pub fn main() -> u8 needs { std.sys.Process, std.sys.Env, std.sys.Fs, std.sys.Random, std.sys.Clock, std.sys.Stdio } {
     let args = std.os.args()
     if args.len() == 1 && args[0] == "--version" {
         try { std.sys.Stdio.write_out("bloody-sqlite-browser 0.2.0\n")? } catch { _ => return 1 }
@@ -18,6 +20,11 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Random, std.sys.Clo
     }
     if args.len() > 0 && args[0] == "--bench" { return bench_query(args) }
     let .Some(b) = new_browser() else { return 2 }
+    if std.sys.config_dir() is .Some(root) {
+        b.appearance.folder = "$root/bloody-sqlite-browser"
+        b.appearance.mode = load_mode(b.appearance.folder)
+    }
+    let _ = update_theme(mut b.appearance)
     if args.len() > 0 {
         change_path(mut b, args[0].clone())
         connect_file(mut b, false)
@@ -30,6 +37,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Random, std.sys.Clo
             |_, state, mut v| { draw(state, mut v) },
             |mut state, move action, mut _commands| { dispatch(mut state, move action) },
         ) {
+            if update_theme(mut b.appearance) { runner.invalidate_all() }
             if runner.has_open_error(ui.app.MAIN) {
                 std.sys.Stdio.eprintln("Could not open a native window. Check the graphics driver and Blood UI dependencies.")
                 return 2
