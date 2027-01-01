@@ -24,7 +24,7 @@ jobs:
       (github.event.workflow_run.conclusion == 'success' &&
        github.event.workflow_run.event == 'push' &&
        github.event.workflow_run.head_repository.full_name == github.repository)
-    uses: bloody-solutions/.github/.github/workflows/publish-docs.yml@2b85865e817bdc1572ea1da3619f354625ed8767
+    uses: bloody-solutions/.github/.github/workflows/publish-docs.yml@7e347553014cbedb5db5d6a051725add1139b98b
 
   deploy:
     if: github.event.repository.private == false && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
