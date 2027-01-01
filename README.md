@@ -1,4 +1,4 @@
-# bloody-sqlite-browser
+# ![Bloody SQLite Browser](banner.svg)
 
 Browse SQLite files on Linux, macOS or offline in a browser. Both clients use the same [Blood database library](https://github.com/bloody-solutions/bloody-sqlite) and Blood's bsqlite engine.
 
@@ -13,6 +13,12 @@ Get [v0.2.0](https://github.com/bloody-solutions/bloody-sqlite-browser/releases/
 | WebAssembly, any host OS or CPU | `bloody-sqlite-browser-0.2.0-web-wasm32.html` | Download the HTML and open it in a current Chromium browser. It works offline. |
 
 The standalone HTML already contains the WASM module. The separate `.wasm` file is for developers. See [runtime.mjs](web/runtime.mjs) for the internal host adapter. It passes files, input, time and random bytes to Blood. Blood runs SQL, manages database snapshots and renders the result grid.
+
+## Appearance
+
+Choose **System**, **Dark** or **Light** in the web toolbar. On desktop click **Theme** to cycle through them. Both apps remember your choice when local storage is available.
+
+System follows the browser immediately and checks desktop settings every second. Linux uses the desktop portal or GNOME settings, with a light fallback. The web favicon follows the active palette.
 
 ## Use the web app
 
@@ -49,6 +55,8 @@ blood build --release -o ./bloody-sqlite-browser
 Build hosts are macOS 15 arm64 and Ubuntu 24.04 x86-64. [CI](.github/workflows/packages.yml) builds the Linux package with the organisation's pinned renderer setup. Run `make -j2 check` for desktop checks. Install sqlite3 for [benchmarks](BENCHMARKS.md).
 
 For the web build on Ubuntu, use Node 24, npm, Clang and LLD 19, sqlite3 and Google Chrome. Put `/usr/lib/llvm-19/bin` on PATH. Set `CHROME` if the Chrome executable is elsewhere. Run `make web` to compile the module, test it offline in Chromium and package the HTML.
+
+Run `make report` on Ubuntu to build, test and compare the two clients with sqlite3. The [Blood report](report.blood) updates [BENCHMARKS.md](BENCHMARKS.md) after the outputs match.
 
 ## Public interface
 
