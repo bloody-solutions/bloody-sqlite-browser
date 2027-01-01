@@ -2,49 +2,37 @@ name: CI
 on:
   push:
     branches: [main]
-    paths-ignore: ['**.md']
   pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  desktop:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-15, ubuntu-24.04]
-    runs-on: ${{ matrix.os }}
+  checks:
+    uses: bloody-solutions/.github/.github/workflows/blood.yml@357cd0dec71b4e43fe01235b5e11a9a78c92e656
+    with:
+      target: ci
+      packages: sqlite3
+      cache-packages: true
+      parallel: true
+
+  macos:
+    runs-on: macos-15
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Set up Clang for Linux headless checks
-        if: runner.os == 'Linux'
-        run: |
-          if ! command -v clang-19; then
-            sudo apt-get update -qq
-            sudo apt-get install -y --no-install-recommends clang-19
-          fi
-          echo 'BLOOD_CC=/usr/bin/clang-19' >> "$GITHUB_ENV"
       - uses: anomalyco/blood/.github/actions/setup-blood@c28f09053cb2fdabfd3bd6ee6aa8222ad3614309
         with:
           cache-packages: true
-      - name: Check packages
-        run: |
-          blood pkg lock
-          blood check
-      - name: Test the interface and database together
-        run: blood test --engine native
-      - name: Build native desktop client
-        run: blood build --release -o ./bloody-sqlite-browser
-      - name: Package Apple Silicon build
-        if: runner.os == 'macOS'
-        run: tar -czf bloody-sqlite-browser-macos-arm64.tar.gz bloody-sqlite-browser
+      - run: make -j2 package
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: runner.os == 'macOS'
         with:
           name: bloody-sqlite-browser-macos-arm64
           path: bloody-sqlite-browser-macos-arm64.tar.gz
