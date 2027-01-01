@@ -14,4 +14,4 @@ concurrency:
 
 jobs:
   policy:
-    uses: bloody-solutions/.github/.github/workflows/blood-only.yml@077df59342489285abf98096dde05e5a825961ff
+    uses: bloody-solutions/.github/.github/workflows/blood-only.yml@b48d0d388afbe200ccc2aa08cf8dcea176b90581
