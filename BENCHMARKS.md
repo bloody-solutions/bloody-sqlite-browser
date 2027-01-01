@@ -1,36 +1,32 @@
-# SQL pane benchmark
+# SQLite query benchmarks
 
-The scan took less time than sqlite3. The lookup and page took longer.
+Desktop beat sqlite3 on 0 of 3 queries. WASM including Node startup beat sqlite3 on 0 of 3.
 
-The browser runs the SQL pane's read-only query path with `--bench`. This excludes window creation, interaction and painting.
-All queries returned identical, non-empty TSV output.
+```mermaid
+xychart-beta
+    title "Median time in nanoseconds (Lower is better)"
+    x-axis [Lookup, Page, Scan]
+    y-axis "Time (ns)"
+    line "sqlite3" [2382582, 2401452, 2527170]
+    line "Desktop" [4798838, 5419880, 5038646]
+    line "WASM + Node" [79889278, 77474632, 80805434]
+```
 
-| Query | sqlite3 (ns) | bloody-sqlite-browser (ns) | Time vs sqlite3 |
+## Median elapsed time (Lower is better)
+
+| Query | sqlite3 (ns) | Desktop (ns) | WASM + Node (ns) |
 | --- | ---: | ---: | ---: |
-| Find id 7777 | 1,515,369 | 1,639,821 | 8.2% more |
-| Read 50 rows after 5,000 | 1,581,112 | 1,967,002 | 24.4% more |
-| Sum all 10,000 amounts | 2,066,127 | 1,869,941 | 9.5% less |
+| Find row 7777 | 2382582 | 4798838 | 79889278 |
+| Read 50 rows after 5,000 | 2401452 | 5419880 | 77474632 |
+| Sum all amounts | 2527170 | 5038646 | 80805434 |
 
-## Method
+One 10,000-row file on one runner. All results matched. Medians use 11 runs after one warm-up. Small differences can reflect host load.
 
-[Recorded run](https://github.com/bloody-solutions/bloody-sqlite-browser/actions/runs/53175596489/job/164667355402) for [bc7941a](https://github.com/bloody-solutions/bloody-sqlite-browser/commit/bc7941aca383e721efc7767c9870935fe36a3003), version 0.1.0.
+Times include process startup, file access and output. Desktop excludes window painting. WASM includes Node startup and a fresh import. The web app reuses its worker.
 
-- Ubuntu 24.04.5 LTS, Linux 7.0.0-1020-azure x86_64, AMD EPYC 7763, 4 vCPUs.
-- Blood 0.0.30 (b47e811c), bundled bsqlite, Clang 19 and sqlite3 3.45.1 (64-bit).
-- [The Blood benchmark](bench.blood) uses sqlite3 to create a fresh 10,000-row file. Both tools open it read-only on the same runner.
-- Each query has one warm-up pair and 11 measured pairs. The tools alternate which runs first. The table shows each tool's median.
-- Timing includes starting a process, opening the file, running SQL and capturing output. It excludes database creation and output checks. Runner load can affect small differences.
+- Linux 7.0.0-1020-azure x86_64, AMD EPYC 9V74 80-Core Processor, 4 CPUs.
+- bloody-sqlite-browser 0.2.0, blood 0.0.30 (#b47e811c, store vintage #0a10e4f8), sqlite3 3.45.1, Node v24.22.3.
 
-## Reproduce
+Run `make report` on [Ubuntu](README.md) to repeat the [measurements](bench.blood) and [report](report.blood).
 
-Install the [build dependencies](README.md), Make and sqlite3. Run this from the repository root on Linux.
-
-```sh
-BLOOD_CC=/usr/bin/clang-19 make -j"$(nproc)" ci
-```
-
-To repeat the measurements with the release build, run the following.
-
-```sh
-blood run bench.blood -- ./bloody-sqlite-browser --bench
-```
+[Recorded run](https://github.com/bloody-solutions/bloody-sqlite-browser/actions/runs/53193288220)
