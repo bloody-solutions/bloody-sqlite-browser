@@ -24,7 +24,7 @@ check: lines types test build version
 
 # Finish compilation and tests before timing either executable.
 bench: check
-	bash measure.sh desktop ./$(BINARY) $(VERSION)
+	blood run bench.blood -- ./$(BINARY) --bench
 
 ci: bench
 
@@ -55,7 +55,7 @@ web: web-test
 	cp web/client.wasm $(BINARY)-$(VERSION)-web-wasm32.wasm
 	cp web/package.mjs web/query.mjs
 	chmod +x web/query.mjs
-	bash measure.sh web ./web/query.mjs $(VERSION)
+	blood run bench.blood -- ./web/query.mjs --bench
 
 linux-smoke:
 	xvfb-run -a bash -ec '\
@@ -69,11 +69,14 @@ linux-smoke:
 	    sleep 0.5; \
 	  done; exit 1'
 
-.PHONY: compare compare-packages
+.PHONY: compare compare-packages report
+report: check web
+	$(MAKE) compare
+
 compare:
 	cp web/package.mjs web/query.mjs
 	chmod +x web/query.mjs
-	node report.mjs
+	blood run report.blood
 
 compare-packages:
 	mkdir -p .build/desktop
