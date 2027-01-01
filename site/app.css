@@ -41,6 +41,13 @@ html[data-theme] :is(button,select,a,textarea,td,aside input):focus-visible { ou
   nav button { font-size:13px }
   .bar small { display:none }
 }
+@media (max-width:640px) {
+  main { min-height:440px; grid-template-rows:165px minmax(275px,1fr) }
+  aside { padding:8px 10px }
+  aside h2 { margin-bottom:5px }
+  aside input { padding:5px 9px; margin-bottom:3px }
+  aside button { padding:5px 9px }
+}
 @media (max-width:480px) {
   nav button { padding:7px; font-size:12px }
   nav strong { font-size:16px; gap:5px }
