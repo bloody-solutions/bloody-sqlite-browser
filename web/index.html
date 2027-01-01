@@ -1,9 +1,23 @@
 <!doctype html>
 <html lang="en">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; worker-src blob:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Bloody SQLite Browser</title>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; worker-src blob:; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>Bloody SQLite Browser</title><link id=icon rel=icon type="image/svg+xml">
+<script>
+const systemTheme = matchMedia('(prefers-color-scheme: dark)')
+const themeKey = 'bloody-sqlite-theme'
+let choice = 'System'
+try { choice = localStorage.getItem(themeKey) || choice } catch {}
+if (!['Light','Dark','System'].includes(choice)) choice = 'System'
+function applyTheme() {
+  const dark = choice === 'System' ? systemTheme.matches : choice === 'Dark'
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+  const bg = dark ? '#141419' : '#fffaf3', ink = dark ? '#ff737b' : '#a10c2f'
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="'+bg+'"/><path fill="'+ink+'" d="M16 3C12 10 7 15 7 20a9 9 0 0 0 18 0c0-5-5-10-9-17Z"/></svg>'
+  document.getElementById('icon').href = 'data:image/svg+xml,' + encodeURIComponent(svg)
+}
+systemTheme.addEventListener('change', applyTheme)
+applyTheme()
+</script>
 <style>
 :root { color-scheme:dark; font:15px/1.5 system-ui,sans-serif; color:#f3f5f8; background:#101318; --line:#313942; --muted:#a7b3c0; --red:#ff7479 }
 * { box-sizing:border-box }
@@ -13,7 +27,7 @@ nav,header { border-bottom:1px solid var(--line); background:#191e25 }
 nav strong { font-size:18px; letter-spacing:-.4px; padding-left:12px; border-left:4px solid var(--red) }
 small,footer,em,aside p { font-size:13px; color:var(--muted) }
 small { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; max-width:38ch }
-button,input,textarea { color:inherit; font:inherit; padding:8px 13px; background:#212731; border:1px solid #39424e; border-radius:6px }
+button,input,textarea,select { color:inherit; font:inherit; padding:8px 13px; background:#212731; border:1px solid #39424e; border-radius:6px }
 button { cursor:pointer; font-weight:550; font-size:14px }
 button:hover { background:#343e4c }
 button:disabled { opacity:.5; cursor:progress }
@@ -48,15 +62,32 @@ textarea { border:0; border-radius:0; padding:15px 20px; resize:vertical; width:
 #error { color:#ff9296; overflow-wrap:anywhere }
 footer small { margin-left:auto }
 @media (max-width:640px) { main { grid-template-columns:100%; grid-template-rows:145px minmax(275px,1fr) } body { min-height:850px } nav,footer,.bar { gap:6px; padding:10px } }
+[data-theme=light] { color-scheme:light; color:#201d22; background:#fffefa; --muted:#59545e; --red:#a10c2f; --line:#d3d0cd }
+[data-theme=light] :is(nav,aside,header,footer,.bar,tr:nth-child(even),tbody th) { background:#f6f2ec }
+[data-theme=light] :is(input,textarea,button,select) { background:#fff; border-color:#c4c0bf; color:#29252c }
+[data-theme=light] :is(button:hover,th,tr:hover) { background:#ece7df }
+[data-theme=light] :is(.active,.active:hover,td:focus) { background:#ffe3e5; color:#780c2a }
+[data-theme=light] :is(.primary,.primary:hover) { background:var(--red); color:white }
+[data-theme=light] :is(#name,thead th) { color:#332b34 }
+[data-theme=light] #error { color:#970c24 }
 </style>
 <nav><strong>Bloody SQLite</strong><small id=name></small>
 <input hidden id=file type=file accept=".db,.sqlite,.sqlite3,application/vnd.sqlite3">
-<button id=open>Open file</button><button data-op=new>New database</button><button data-op=save>Download copy</button></nav>
+<button id=open>Open file</button><button data-op=new>New database</button><button data-op=save>Download copy</button>
+<select id=theme aria-label="Theme"><option>System</option><option>Dark</option><option>Light</option></select></nav>
 <main id=workspace aria-label="Database"></main>
 <div class=bar><label for=sql>SQL editor</label><small>Ctrl / Cmd + Enter</small>
 <button data-op=write>Run on copy</button><button class=primary data-op=read>Run read-only</button></div>
 <textarea id=sql rows=4 spellcheck=false>SELECT * FROM books ORDER BY year;</textarea>
 <footer><span id=error role=alert></span><span id=status role=status>Starting Blood...</span><small>WASM · v@VERSION@ · Local only</small></footer>
 <script type="text/plain" id=engine>@ENGINE@</script>
-<script>@HOST@</script>
+<script>
+const themeMenu = document.getElementById('theme')
+themeMenu.value = choice
+themeMenu.onchange = () => {
+  choice = themeMenu.value
+  applyTheme()
+  try { localStorage.setItem(themeKey, choice) } catch {}
+}
+@HOST@</script>
 </html>
