@@ -1,0 +1,52 @@
+namespace bloody_sqlite_browser
+
+const PAGE: u64 = 50
+
+struct Grid {
+    columns: Vec<str> = []
+    rows: Vec<Vec<str>> = []
+    more: bool = false
+    status: str = ""
+    error: str = ""
+}
+
+fn fetch(path: str, sql: str, writable: bool, cap: u64) -> Grid
+    needs { std.sys.Fs, std.sys.Random, std.sys.Clock } {
+    if path == ":memory:" { return Grid { error: "Enter a file path for a persistent database." } }
+    let data = try { bloody_db.query(path, sql, !writable, [], cap)? } catch {
+        err => return Grid { error: bsqlite.error_text(err) }
+    }
+    let out = Grid { more: data.more }
+    for col in data.columns { out.columns.push(col.clone()) }
+    for cells in data.rows {
+        let row: Vec<str> = []
+        for cell in cells { row.push(bloody_db.display(cell, "NULL")) }
+        out.rows.push(move row)
+    }
+    if out.columns.len() == 0 { out.status = "Statement completed. Rows changed: ${data.changes}" }
+    out
+}
+
+fn catalogue(path: str, writable: bool) -> Grid needs { std.sys.Fs, std.sys.Random, std.sys.Clock } {
+    fetch(path, "SELECT name, type, sql FROM sqlite_schema WHERE type IN ('table','view') AND name NOT GLOB 'sqlite_*' ORDER BY name LIMIT 10001", writable, 10000)
+}
+
+fn browse(path: str, name: str, offset: u64) -> Grid needs { std.sys.Fs, std.sys.Random, std.sys.Clock } {
+    let table = bloody_db.identifier(name)
+    fetch(path, "SELECT * FROM $table LIMIT 51 OFFSET $offset", false, PAGE)
+}
+
+fn execute(path: str, sql: str, writable: bool) -> Grid needs { std.sys.Fs, std.sys.Random, std.sys.Clock } {
+    fetch(path, sql, writable, 500)
+}
+
+test "a writable session saves a table and the reader refuses deletion" {
+    provide { std.sys.MemFs, std.sys.Clock.Live, std.sys.Random.Live } {
+        let path = "/books.db"
+        assert execute(path, "CREATE TABLE books(title TEXT)", true).error == ""
+        assert execute(path, "INSERT INTO books VALUES('Dubliners')", true).error == ""
+        assert catalogue(path, false).rows[0][0] == "books"
+        assert execute(path, "DELETE FROM books", false).error != ""
+        assert browse(path, "books", 0).rows[0][0] == "Dubliners"
+    }
+}
