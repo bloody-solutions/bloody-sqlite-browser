@@ -1,0 +1,77 @@
+namespace bloody_sqlite_browser
+
+const OBJECTS: u64 = 60
+const SAMPLE: str = "SELECT name, type\nFROM sqlite_schema\nWHERE type IN ('table', 'view')\nORDER BY name;"
+
+enum Tab { Data, Schema, Sql }
+enum Action {
+    Path(str)
+    Open(bool)
+    Filter(str)
+    Objects(u64)
+    Select(u64)
+    Switch(Tab)
+    Edit(ui.EditorChange)
+    Run
+    Confirm
+    Cancel
+    Page(u64)
+    Columns(u64)
+    Inspect { row: u64, column: u64 }
+    Dismiss
+}
+
+struct Browser {
+    editor: ui.SharedDocument
+    pane: ui.authority.Owner
+    path: str = ""
+    opened: bool = false
+    writable: bool = false
+    pending: bool = false
+    schema: Grid = Grid {}
+    filter: str = ""
+    matches: Vec<u64> = []
+    first: u64 = 0
+    selected: u64 = 0
+    tab: Tab = .Data
+    result: Grid = Grid {}
+    offset: u64 = 0
+    left: u64 = 0
+    inspected: Option<(u64, u64)> = .None
+}
+
+fn new_browser() -> Option<Browser> {
+    let editor = ui.SharedDocument.new(ui.key("query"), SAMPLE.clone(), ui.doc.HistoryLimit {}, 1)?
+    let pane = editor.mount(ui.key("query-pane"), 1)?
+    .Some(Browser { editor: move editor, pane })
+}
+
+fn filter_objects(mut b: Browser) {
+    b.first = 0
+    b.matches = []
+    let needle = b.filter.lower()
+    for i in 0..b.schema.rows.len() {
+        if needle == "" || b.schema.rows[i][0].lower().contains(needle) { b.matches.push(i) }
+    }
+}
+
+fn reset_view(mut b: Browser) {
+    b.pending = false
+    b.inspected = .None
+    b.offset = 0
+    b.left = 0
+    b.result = Grid {}
+}
+
+fn change_path(mut b: Browser, move path: str) {
+    reset_view(mut b)
+    b.path = move path
+    b.opened = false
+    b.writable = false
+    b.schema = Grid {}
+    b.matches = []
+    b.filter = ""
+    b.first = 0
+    b.selected = 0
+    b.tab = .Data
+}
