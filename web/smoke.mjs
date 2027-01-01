@@ -45,6 +45,20 @@ try {
   await visible('Dubliners')
   await checkTheme('System','dark')
   console.log('System, Light and Dark themes, favicons and reloads passed')
+  if (docs) {
+    const original = page.viewportSize()
+    const box = selector => page.locator(selector).boundingBox()
+    for (const width of [320,390,768,1024]) {
+      await page.setViewportSize({width,height:800})
+      const [list,books,results,tools,mode] = await Promise.all(
+        ['aside','button[data-op=table]','section','.bar','#mode'].map(box))
+      assert.ok(books.y + books.height <= list.y + list.height + 1, 'First table clipped at ' + width)
+      assert.ok(results.y + results.height <= tools.y + 1, 'Results overlap editor at ' + width)
+      assert.ok(mode.x >= 0 && mode.x + mode.width <= width, 'Picker clipped at ' + width)
+    }
+    await page.setViewportSize(original)
+    console.log('Table list, results and picker fit from 320px to 1024px')
+  }
   await page.locator('#file').setInputFiles('fixture.db')
   await page.locator('button[data-op=table]').filter({hasText:/^t$/}).click()
   await visible('Rows 1 to 50')
