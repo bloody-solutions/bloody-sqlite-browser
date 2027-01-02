@@ -1,0 +1,92 @@
+<div id="pad">
+  <div id="code">
+    <pre id="numbers" aria-hidden="true"></pre>
+    <pre id="syntax" aria-hidden="true"></pre>
+    @INPUT@
+  </div>
+  <div id="edit-tools" hidden>
+    <button id="undo" title="Ctrl or Cmd + Z">Undo</button>
+    <button id="redo" title="Ctrl or Cmd + Shift + Z">Redo</button>
+    <button id="suggest" aria-controls="offers" title="Ctrl + Space">Suggest <kbd>Ctrl Space</kbd></button>
+    <span id="position"></span>
+  </div>
+  @CHOICES@
+</div>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  @CONNECT@
+  const field = get('sql'), ink = get('syntax'), gutter = get('numbers'), tools = get('edit-tools')
+  const edit = connect(Uint8Array.from(atob('@MODULE@'), c => c.charCodeAt(0)))
+  const call = (op, data) => JSON.parse(edit(op, JSON.stringify(data)))
+  const range = () => {
+    const pair = [field.selectionStart, field.selectionEnd]
+    return field.selectionDirection === 'backward' ? pair.reverse() : pair
+  }
+  let previous = range(), last, serial = 0, time = 0, composing = false
+  function scroll() {
+    ink.scrollTo(field.scrollLeft, field.scrollTop)
+    gutter.scrollTop = field.scrollTop
+  }
+  function position() {
+    const end = range()[1], left = field.value.slice(0, end)
+    get('position').textContent = 'Ln ' + left.split('\n').length + ', Col ' + (end - left.lastIndexOf('\n'))
+  }
+  const menu = sqlOptions(field, ink, call, () => { previous = range() }, () => refresh('edit'))
+  function refresh(op, typing = false) {
+    menu.close()
+    const [anchor, head] = range(), [before, after] = previous
+    const now = performance.now()
+    if (!typing || now - time > 750 || before !== after || before !== last?.head) serial++
+    time = typing ? now : -1000
+    const frame = call(op, {text: field.value, before, after, anchor, head, group: typing ? serial : 0})
+    if (frame.text !== field.value) field.value = frame.text
+    if (op === 'undo' || op === 'redo') {
+      const a = frame.anchor, b = frame.head
+      field.setSelectionRange(Math.min(a,b), Math.max(a,b), a > b ? 'backward' : 'forward')
+    }
+    previous = range()
+    get('undo').disabled = !frame.undo
+    get('redo').disabled = !frame.redo
+    if (last?.lines !== frame.lines) gutter.textContent = Array.from({length:frame.lines},(_,i) => i+1).join('\n')
+    ink.innerHTML = frame.html + '\n'
+    last = frame
+    scroll()
+    position()
+    if (typing) menu.show(false)
+  }
+  function history(op) {
+    field.focus()
+    if (last[op]) refresh(op)
+  }
+  field.onbeforeinput = e => {
+    if (e.inputType === 'historyUndo' || e.inputType === 'historyRedo') {
+      if (e.cancelable) { e.preventDefault(); history(e.inputType === 'historyUndo' ? 'undo' : 'redo') }
+    } else if (!composing) previous = range()
+  }
+  field.oninput = e => { if (!composing) refresh('edit', e.inputType === 'insertText') }
+  field.oncompositionstart = () => { composing = true; menu.close(); previous = range(); get('pad').classList.add('plain') }
+  field.oncompositionend = () => { composing = false; refresh('edit'); get('pad').classList.remove('plain') }
+  field.addEventListener('keydown', e => {
+    if (composing || e.isComposing) { e.stopImmediatePropagation(); return }
+    const key = e.key.toLowerCase(), mod = e.metaKey || e.ctrlKey
+    if (mod && (key === 'z' || key === 'y')) {
+      e.preventDefault(); history(e.shiftKey || key === 'y' ? 'redo' : 'undo')
+    } else menu.key(e, mod)
+  }, true)
+  field.onscroll = scroll
+  field.addEventListener('selectionchange', position)
+  get('undo').onclick = () => history('undo')
+  get('redo').onclick = () => history('redo')
+  document.querySelector('.bar select')?.addEventListener('change', () => refresh('edit'))
+  get('workspace').addEventListener('database', e => {
+    menu.schema(e.detail)
+    if (e.detail.name && e.detail.op !== 'demo') refresh('load')
+    get('undo').disabled = !last.undo
+    get('redo').disabled = !last.redo
+  })
+  refresh('load')
+  field.wrap = 'off'
+  get('pad').classList.add('ready')
+  tools.hidden = false
+})
+</script>
