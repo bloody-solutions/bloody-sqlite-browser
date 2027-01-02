@@ -1,0 +1,84 @@
+namespace query_pad
+
+@derive(std.Json)
+struct Suggestion { label: str, insert: str, kind: str }
+
+// Keep the full set of reserved identifiers separate from the shorter menu.
+const EXTRA: str = "ABORT ACTION AFTER ALWAYS ANALYZE ATTACH BEFORE CONSTRAINT CURRENT CURRENT_DATE CURRENT_TIME DATABASE DEFERRABLE DEFERRED DETACH EACH EXCLUDE EXCLUSIVE FAIL FIRST FOLLOWING FOR GENERATED GROUPS IGNORE IMMEDIATE INDEXED INITIALLY INSTEAD ISNULL LAST MATERIALIZED NO NOTNULL NULLS OF OTHERS PRECEDING RAISE RANGE REINDEX RESTRICT ROW STRICT TEMPORARY TIES UNBOUNDED VIRTUAL WINDOW WITHIN WITHOUT"
+
+fn identifier_text(name: str) -> str {
+    let first = name.byte(0)
+    let bare = std.text.is_ascii_alpha(first) || first == 95
+    for i in 0..name.len() {
+        if !name_byte(name.byte(i)) { bare = false; break }
+    }
+    let upper = std.text.ascii_upper_str(name)
+    let reserved = " $WORDS $EXTRA "
+    if bare && !reserved.contains(" $upper ") { return name.clone() }
+    let escaped = name.replace("\"", "\"\"")
+    "\"$escaped\""
+}
+
+struct Choices {
+    labels: Vec<str> = []
+    units: Vec<u16> = []
+    metadata: Vec<i32> = []
+}
+
+fn collect(mut c: Choices, names: Vec<str>, boost: i32) {
+    for i in 0..names.len() {
+        if i >= 1024 { break }
+        let name = names[i]
+        if name == "" || name.len() > 256 || name.contains("\0") || name.contains("\r") { continue }
+        std.utf16.utf8_to_utf16_into(name, mut c.units)
+        c.labels.push(name.clone())
+        // Bloody Editor expects cumulative UTF-16 lengths and the boost shifted by one.
+        c.metadata.push(c.units.len().to_i32())
+        c.metadata.push(boost * 2i32)
+    }
+}
+
+fn complete(word: str, tables: Vec<str>, columns: Vec<str>, explicit: bool) -> Vec<Suggestion> {
+    if (word == "" && !explicit) || word.len() > 128 { return [] }
+    let c = Choices {}
+    collect(mut c, columns, 8i32)
+    let column_end = c.labels.len()
+    collect(mut c, tables, 4i32)
+    let table_end = c.labels.len()
+    collect(mut c, WORDS.split(" "), 0i32)
+    let needle = std.utf16.utf8_to_utf16(word)
+    let order = Vec.filled<u32>(c.labels.len(), 0u32)
+    let n = editor.rank(c.units.view_of(), needle.view_of(), c.metadata.view_of(), explicit, mut order.view_of_mut())
+    let result: Vec<Suggestion> = []
+    for j in 0..n.to_u64() {
+        let i = order[j].to_u64()
+        let label = c.labels[i]
+        let kind = if i < column_end { "column" } else if i < table_end { "table" } else { "keyword" }
+        let insert = if i < table_end { identifier_text(label) } else { label.clone() }
+        let folded = std.text.ascii_lower_str(insert)
+        let duplicate = false
+        for item in result {
+            if std.text.ascii_lower_str(item.insert) == folded { duplicate = true; break }
+        }
+        if duplicate { continue }
+        result.push(Suggestion { label: label.clone(), insert: move insert, kind: move kind })
+        if result.len() == 6 { break }
+    }
+    move result
+}
+
+test "schema matches lead, duplicates collapse and punctuation stays inside identifiers" {
+    let options = complete("ti", ["Titles", "titles"], ["title", "TITLE"], false)
+    assert options[0].kind == "column" && options[0].insert == "title"
+    assert options[1].kind == "table" && options[1].insert == "Titles"
+    assert options[2].kind == "keyword"
+    assert complete("sel", [], [], false)[0].insert == "SELECT"
+    assert complete("", [], [], false).len() == 0
+    assert complete("", [], [], true).len() == 6
+    assert identifier_text("a\"b") == "\"a\"\"b\""
+    assert identifier_text("winDOW") == "\"winDOW\""
+    assert identifier_text("1table") == "\"1table\""
+    assert identifier_text("select") == "\"select\""
+    assert complete("Éi", ["Éire"], [], false)[0].insert == "\"Éire\""
+    assert complete("a", ["a\0b"], [], true)[0].kind == "keyword"
+}
