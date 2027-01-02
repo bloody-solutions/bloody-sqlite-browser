@@ -1,14 +1,13 @@
 namespace query_pad
 
-const WORDS: str = "SELECT FROM WHERE ORDER BY LIMIT OFFSET GROUP HAVING AS JOIN INNER LEFT RIGHT FULL OUTER CROSS NATURAL ON USING UNION ALL DISTINCT EXCEPT INTERSECT WITH RECURSIVE VALUES INSERT INTO UPDATE SET DELETE REPLACE RETURNING CONFLICT DO NOTHING DEFAULT CREATE TABLE VIEW INDEX UNIQUE TRIGGER IF EXISTS NOT NULL PRIMARY KEY FOREIGN REFERENCES CHECK AUTOINCREMENT ALTER ADD COLUMN RENAME TO DROP TEMP INTEGER TEXT REAL BLOB NUMERIC CASCADE BEGIN TRANSACTION COMMIT ROLLBACK SAVEPOINT RELEASE END EXPLAIN QUERY PLAN PRAGMA VACUUM AND OR IS IN LIKE GLOB BETWEEN MATCH REGEXP ESCAPE CASE WHEN THEN ELSE CAST COLLATE ASC DESC OVER PARTITION ROWS FILTER TRUE FALSE COUNT SUM MIN MAX AVG TOTAL ROUND ABS COALESCE IFNULL NULLIF GROUP_CONCAT LENGTH SUBSTR LOWER UPPER TRIM PRINTF DATE TIME DATETIME STRFTIME CURRENT_TIMESTAMP ROW_NUMBER RANK JSON JSON_EXTRACT"
+const WORDS: str = "SELECT FROM WHERE ORDER BY LIMIT OFFSET GROUP HAVING AS JOIN INNER LEFT RIGHT FULL OUTER CROSS NATURAL ON USING UNION ALL DISTINCT EXCEPT INTERSECT WITH RECURSIVE VALUES INSERT INTO UPDATE SET DELETE REPLACE RETURNING CONFLICT DO NOTHING DEFAULT CREATE TABLE VIEW INDEX UNIQUE TRIGGER IF EXISTS NOT NULL PRIMARY KEY FOREIGN REFERENCES CHECK AUTOINCREMENT ALTER ADD COLUMN RENAME TO DROP TEMP INTEGER TEXT REAL BLOB NUMERIC CASCADE BEGIN TRANSACTION COMMIT ROLLBACK SAVEPOINT RELEASE END EXPLAIN QUERY PLAN PRAGMA VACUUM AND OR IS IN LIKE GLOB BETWEEN MATCH REGEXP ESCAPE CASE WHEN THEN ELSE CAST COLLATE ASC DESC OVER PARTITION ROWS FILTER TRUE FALSE CURRENT_TIMESTAMP"
+const CALLS: str = "COUNT SUM MIN MAX AVG TOTAL ROUND ABS COALESCE IFNULL NULLIF GROUP_CONCAT LENGTH SUBSTR LOWER UPPER TRIM PRINTF DATE TIME DATETIME STRFTIME ROW_NUMBER RANK JSON JSON_EXTRACT"
 
 fn sql_byte(s: str, i: u64) -> u8 { if i < s.len() { s.byte(i) } else { 0u8 } }
-
 fn name_byte(c: u8) -> bool {
     // Include _ and $ and keep each UTF-8 identifier intact.
     std.text.is_ascii_alnum(c) || c == 95 || c == 36 || c >= 128
 }
-
 fn digits(s: str, start: u64, hex: bool) -> u64 {
     let i = start
     while i < s.len() {
@@ -18,7 +17,6 @@ fn digits(s: str, start: u64, hex: bool) -> u64 {
     }
     i
 }
-
 fn number_end(s: str, start: u64) -> u64 {
     let second = sql_byte(s, start+1)
     if s.byte(start) == 48 && (second == 120 || second == 88) { return digits(s, start+2, true) }
@@ -31,7 +29,6 @@ fn number_end(s: str, start: u64) -> u64 {
     }
     i
 }
-
 fn escape_sql_text(text: str) -> str {
     text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 }
@@ -39,6 +36,7 @@ fn escape_sql_text(text: str) -> str {
 fn paint(sql: str) -> str {
     let out = ""
     let words = " $WORDS "
+    let calls = " $CALLS "
     let i = 0u64
     let plain = 0u64
     while i < sql.len() {
@@ -74,7 +72,9 @@ fn paint(sql: str) -> str {
             while i < sql.len() && name_byte(sql.byte(i)) { i += 1 }
             if std.text.is_ascii_alpha(c) && i-start <= 32 {
                 let word = std.text.ascii_upper_str(sql[start..i].clone())
-                if words.contains(" $word ") { kind = "kw" }
+                let j = i
+                while sql_byte(sql, j) == 32 { j += 1 }
+                if words.contains(" $word ") || (sql_byte(sql, j) == 40 && calls.contains(" $word ")) { kind = "kw" }
             }
         }
         if kind == "" { continue }
@@ -94,5 +94,6 @@ test "SQL paint keeps text and protects quoted and commented SQL" {
     assert paint("Éire_9 📚 :select") == "Éire_9 📚 :select"
     assert paint(".5e-2,0xF") == "<span class=num>.5e-2</span>,<span class=num>0xF</span>"
     assert paint("x<1 & a>b") == "x&lt;<span class=num>1</span> &amp; a&gt;b"
+    assert paint("total(x) AS total") == "<span class=kw>total</span>(x) <span class=kw>AS</span> total"
     assert paint("/* <") == "<span class=note>/* &lt;</span>"
 }
