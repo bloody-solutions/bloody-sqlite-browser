@@ -2,17 +2,34 @@
 
 Browse SQLite files on Linux, macOS or offline in a browser. Both clients use the same [Blood database library](https://github.com/bloody-solutions/bloody-sqlite) and Blood's bsqlite engine.
 
-## Try SQL in your browser
+[Open the playground](https://bloody-solutions.github.io/bloody-sqlite-browser/play/) or [try a query](https://bloody-solutions.github.io/bloody-sqlite-browser/play/?example=recent). Change the year from 2000 to 1950 to include *The Country Girls*.
 
-[Open the playground](https://bloody-solutions.github.io/bloody-sqlite-browser/play/) or [start with books published since 2000](https://bloody-solutions.github.io/bloody-sqlite-browser/play/?example=recent). Choose **Run read-only**. The second example returns Milkman and Small Things Like These. Change 2000 to 1950 and run it again to include The Country Girls.
-
-The [live docs](https://bloody-solutions.github.io/bloody-sqlite-browser/) also let you run the app inline. Hiding it keeps your session. A new tab starts with a fresh sample. Files and queries stay on your device. Use **Download copy** before leaving to keep changes.
+## SQL editor
 
 [Bloody Editor](https://github.com/bloody-solutions/bloody-editor) highlights SQL and suggests keywords, table names and columns from the selected table in the playground and new `make web` builds. The v0.2.0 download keeps its original input.
 
 In the sample, replace the query with `SELECT ti`. Press Tab to complete `title`, add ` FROM books`, then press Ctrl/Cmd+Enter. Open suggestions with **Suggest** or Ctrl+Space. Use the arrow keys to choose, Tab to accept and Esc to dismiss. Undo with Ctrl/Cmd+Z and redo with Ctrl/Cmd+Shift+Z.
 
-## Choose a download
+## Before you edit
+
+- **Browser** edits stay in memory on your device. Your original stays unchanged. Download a copy before refreshing or closing the tab. Hiding the [inline playground](https://bloody-solutions.github.io/bloody-sqlite-browser/) keeps your session.
+- **Desktop** opens files read-only by default. Each confirmed write commits immediately. Changing paths resets write access. Back up the file and check [bsqlite compatibility](https://github.com/anomalyco/blood/blob/v0.0.30/pkg/bsqlite/README.md#file-format-and-sql-support) first.
+- Each desktop run opens a new connection. For transactions spanning statements, use the [CLI](https://github.com/bloody-solutions/bloody-sqlite) with `--script`.
+
+## Limits
+
+Close other writers and checkpoint the database before importing it in the browser. The browser cannot read a separate WAL file.
+
+| Limit | Browser | Desktop |
+| --- | ---: | ---: |
+| Objects listed | 1,000 | 10,000 |
+| Rows per page | 50 | 50 |
+| Rows per query | 500 | 500 |
+
+- Browser imports are limited to 32 MiB. Desktop cell previews show up to 16 KiB.
+- Ctrl/Cmd+Enter runs one statement. Use `LIMIT` to reduce work on large tables.
+
+## Downloads
 
 Get [v0.2.0](https://github.com/bloody-solutions/bloody-sqlite-browser/releases/tag/v0.2.0). Existing databases need no migration.
 
@@ -22,23 +39,10 @@ Get [v0.2.0](https://github.com/bloody-solutions/bloody-sqlite-browser/releases/
 | macOS 15+ arm64 | `bloody-sqlite-browser-0.2.0-macos-arm64.tar.gz` | Extract and run `./bloody-sqlite-browser` in Terminal. The binary is unnotarised. |
 | WebAssembly, any host OS or CPU | `bloody-sqlite-browser-0.2.0-web-wasm32.html` | Download the HTML and open it in a current Chromium browser. It works offline. |
 
-The standalone HTML already contains the WASM module. The separate `.wasm` file is for developers. See [runtime.mjs](web/runtime.mjs) for the internal host adapter. It passes files, input, time and random bytes to Blood. Blood runs SQL, manages database snapshots and renders the result grid.
+The offline HTML includes WASM. The separate module is for developers. See the [browser adapter](web/runtime.mjs).
 
-Choose **System**, **Dark** or **Light** in the web toolbar. On desktop click **Theme** to cycle through them. Both apps remember your choice when local storage is available. System follows the browser immediately and checks desktop settings every second. Linux uses the desktop portal or GNOME settings, with a light fallback. The web favicon follows the active palette.
+## Build and test
 
-## Use the web app
-
-- Try the sample database or choose **Open file**. Use a checkpointed SQLite file up to 32 MiB. Close other writers first. The web app cannot import a separate WAL file.
-- Choose a table or view to browse 50 rows at a time. Click a cell to read its full value. **Schema** lists definitions. The sidebar lists the first 1,000 objects.
-- **Run read-only** or Ctrl/Cmd+Enter runs one statement and shows up to 500 rows. Use **Run on copy** to allow changes after confirmation.
-- **Download copy** saves your edits as a separate database. Your original stays unchanged. Closing or refreshing the page discards the in-memory copy.
-
-## Use the desktop app
-
-Pass a database path at launch or paste a path into the toolbar and choose **Open read-only**. Filter the sidebar to find a table or view. **Data** shows 50 rows per page. Select a cell to inspect up to 16 KiB. **Schema** shows the SQL definition. In **SQL**, enter one statement and press Ctrl+Enter or Cmd+Enter. Results show up to 500 rows. Use a SQL LIMIT to reduce work on large tables. The catalogue lists up to 10,000 objects.
-
-To edit a file, choose **Open writable / create** and confirm each run. Changing the path resets write access. For a new file, try `CREATE TABLE notes(id INTEGER PRIMARY KEY, title TEXT NOT NULL);`.
-
-Each run opens a fresh connection. Writes commit immediately. For transactions spanning multiple statements, use the [CLI](https://github.com/bloody-solutions/bloody-sqlite) with `--script`. Work on a backup first and check [bsqlite compatibility](https://github.com/anomalyco/blood/blob/v0.0.30/pkg/bsqlite/README.md#file-format-and-sql-support) before changing an existing database.
-
-[Build, test and CLI reference](BUILD.md) · [Benchmarks](BENCHMARKS.md)
+- Install [Blood 0.0.30](https://github.com/anomalyco/blood/releases/tag/v0.0.30) and Git. Run `blood pkg lock` and `make -j2 check` for the native tests and release build.
+- See the [build guide](BUILD.md) for desktop and WebAssembly prerequisites, including ChromeDriver for the offline editor test.
+- `make report` compares both clients with sqlite3 on Ubuntu. The [Blood report](report.blood) updates [BENCHMARKS.md](BENCHMARKS.md) only when outputs match.
