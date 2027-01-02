@@ -6,7 +6,7 @@ Browse SQLite files on Linux, macOS or offline in a browser. Both clients use th
 
 ## SQL editor
 
-[Bloody Editor](https://github.com/bloody-solutions/bloody-editor) highlights SQL and suggests keywords, table names and columns from the selected table in the playground and new `make web` builds. The v0.2.0 download keeps its original input.
+[Bloody Editor](https://github.com/bloody-solutions/bloody-editor) highlights SQL and suggests keywords, functions, table names and columns from the selected table in the playground and new `make web` builds. The v0.2.0 download keeps its original input.
 
 In the sample, replace the query with `SELECT ti`. Press Tab to complete `title`, add ` FROM books`, then press Ctrl/Cmd+Enter. Open suggestions with **Suggest** or Ctrl+Space. Use the arrow keys to choose, Tab to accept and Esc to dismiss. Undo with Ctrl/Cmd+Z and redo with Ctrl/Cmd+Shift+Z.
 
@@ -43,6 +43,7 @@ The offline HTML includes WASM. The separate module is for developers. See the [
 
 ## Build and test
 
+- The desktop CLI is `bloody-sqlite-browser [DB]` or `bloody-sqlite-browser --version`. The optional path opens read-only. The app exports no public library API.
 - Install [Blood 0.0.30](https://github.com/anomalyco/blood/releases/tag/v0.0.30) and Git. Run `blood pkg lock` and `make -j2 check` for the native tests and release build.
-- See the [build guide](BUILD.md) for desktop and WebAssembly prerequisites, including ChromeDriver for the offline editor test.
+- See the [build guide](https://github.com/bloody-solutions/bloody-sqlite-browser/blob/main/BUILD.md) for desktop and WebAssembly prerequisites, including ChromeDriver for the offline editor test.
 - `make report` compares both clients with sqlite3 on Ubuntu. The [Blood report](report.blood) updates [BENCHMARKS.md](BENCHMARKS.md) only when outputs match.
