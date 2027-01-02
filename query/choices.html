@@ -2,7 +2,7 @@
 <script>
 function sqlOptions(field, ink, call, remember, commit) {
   const box = get('offers')
-  let tables = [], columns = [], items = [], current = 0, start, end
+  let tables = [], columns = [], items = [], current = 0, start, end, acceptEnter
   const labels = selector => Array.from(document.querySelectorAll(selector), el => el.textContent)
     .filter(name => name.length <= 256).slice(0, 1024)
   function schema({name, op}) {
@@ -57,6 +57,7 @@ function sqlOptions(field, ink, call, remember, commit) {
       option.onclick = () => insert(item)
       box.append(option)
     })
+    acceptEnter = explicit
     box.hidden = false
     focus(0)
   }
@@ -65,8 +66,9 @@ function sqlOptions(field, ink, call, remember, commit) {
     if (box.hidden) return
     if (mod || e.altKey || e.shiftKey) { close(); return }
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      acceptEnter = true
       e.preventDefault(); focus(current + (e.key === 'ArrowDown' ? 1 : -1))
-    } else if (e.key === 'Tab' || e.key === 'Enter') {
+    } else if (e.key === 'Tab' || (acceptEnter && e.key === 'Enter')) {
       e.preventDefault(); insert(items[current])
     } else close()
   }
