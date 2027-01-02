@@ -50,6 +50,8 @@ jobs:
     env:
       PROJECT: bloody-sqlite-browser
       BLOOD_CC: /usr/bin/clang-19
+      CLANG: /usr/bin/clang-19
+      BLOOD_WASM_LD: /usr/bin/wasm-ld-19
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { path: project, persist-credentials: false }
@@ -75,6 +77,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends clang-19 sqlite3
+      - run: sudo apt-get install -y --no-install-recommends lld-19
       # Press uploads a Pages archive only on main. Rebuild the preview on pull requests.
       - if: github.event_name == 'pull_request'
         run: make -f shared/press/Makefile site

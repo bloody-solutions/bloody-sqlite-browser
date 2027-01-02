@@ -1,0 +1,44 @@
+namespace sqlite_docs.bundle
+
+// Both the documentation and standalone HTML embed the same local editor.
+fn install(path: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError, std.NotFound, std.Malformed } {
+    let app = std.sys.Fs.read_text(path)?
+    let shell = std.sys.Fs.read_text("query/view.html")?
+    let menu = std.sys.Fs.read_text("query/choices.html")?
+    let css = std.sys.Fs.read_text("query/pad.css")?
+    let runtime = std.sys.Fs.read_text("web/runtime.mjs")?
+    let bytes = std.sys.Fs.read(".build/query.wasm")?
+    let module = std.enc.base64_str(bytes.view_of(), std.enc.Base64.Standard)
+    let start = "<textarea id=sql"
+    let left = app.split_once(start)?
+    let right = left.after.split_once("</textarea>")?
+    let input = start.clone()
+    input.push(right.before)
+    input.push("</textarea>")
+    let render = "get('workspace').innerHTML = data.result"
+    if !app.contains(render) || app.contains("id=\"pad\"") || module == "" { return false }
+    let connect = runtime.replace("export function connect", "function connect")
+    let view = shell.replace("@INPUT@", input).replace("@CHOICES@", menu)
+    view = view.replace("@CONNECT@", connect).replace("@MODULE@", module)
+    let page = app.replace(input, view)
+    page = page.replace("</style>", "\n$css\n</style>")
+    // The database worker owns query buttons. Only the editor owns its history buttons.
+    page = page.replace("document.querySelectorAll('button')", "document.querySelectorAll('button:not(#pad button)')")
+    let notify = "get('workspace').dispatchEvent(new CustomEvent('database',{detail:{op,name}}))"
+    page = page.replace(render, "$render\n    $notify")
+    std.sys.Fs.write_atomic(path, page)?
+    true
+}
+
+pub fn main() -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } {
+    let args = std.os.args()
+    try {
+        if args.len() == 1 && install(args[0])? { return 0 }
+        std.sys.Stdio.eprintln("Expected one SQLite HTML file with the original input and database host.")
+        1
+    } catch {
+        std.NotFound { .. } => { std.sys.Stdio.eprintln("SQL input missing from app."); 1 }
+        std.Malformed { .. } => { std.sys.Stdio.eprintln("Invalid editor source encoding."); 1 }
+        std.sys.IoError { path, .. } => { std.sys.Stdio.eprintln("Could not bundle $path"); 1 }
+    }
+}

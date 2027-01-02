@@ -4,13 +4,10 @@ ARCHIVE := $(BINARY)-$(VERSION)-macos-arm64.tar.gz
 
 .PHONY: version all lock build check lines types test bench ci package
 all: build
-
 lock:
 	blood pkg lock
-
 build: lock
 	blood build --release -o ./$(BINARY)
-
 lines:
 	@git ls-files -z | xargs -0 awk 'FNR == 101 { print FILENAME " exceeds 100 lines"; bad=1 } END { exit bad }'
 
@@ -46,6 +43,9 @@ web-core:
 web-test: web-core
 	mkdir -p .build
 	cd .build && node ../web/package.mjs $(VERSION)
+	$(MAKE) -C query
+	blood run site/bundle.blood -- .build/Bloody-SQLite.html
+	blood run site/verify.blood
 	test "$$(sqlite3 .build/copy.db 'PRAGMA integrity_check')" = ok
 	npm install --no-save --ignore-scripts --prefix web playwright-core@1.56.1
 	cd .build && node ../web/smoke.mjs
@@ -92,6 +92,8 @@ docs-playground:
 	echo 'ac1360a49edac642bc3d48c59222bd92e792a55d635bf474a3f56edf9e447c0a  .build/released.html' | sha256sum -c -
 	blood run site/play.blood
 	blood run site/theme.blood
+	$(MAKE) -C query
+	blood run site/bundle.blood -- _site/play/index.html
 	cp _site/play/index.html .build/Bloody-SQLite.html
 	npm install --no-save --ignore-scripts --prefix web playwright-core@1.56.1
 	cd .build && node ../web/smoke.mjs

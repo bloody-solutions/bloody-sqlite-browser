@@ -1,0 +1,79 @@
+namespace sqlite_docs.verify
+
+// Use real WebDriver key events against the packaged file. No browser script injection.
+struct Failed { reason: str }
+
+fn request(method: str, path: str, body: str) -> std.json.Value
+    needs { std.sys.Process } fails { Failed, std.sys.IoError, std.sys.Nonzero, std.json.Bad } {
+    let c = std.sys.command("curl")
+    c.args = ["-q", "-fsS", "--noproxy", "*", "--max-time", "25", "-X", method.clone(),
+        "-H", "Content-Type: application/json", "http://127.0.0.1:9515$path"]
+    if path == "/status" {
+        std.sys.arg(mut c, "--retry-connrefused")
+        std.sys.arg(mut c, "--retry")
+        std.sys.arg(mut c, "4")
+    }
+    if body != "" { std.sys.arg(mut c, "-d"); std.sys.arg(mut c, body) }
+    let response = std.sys.Process.run(c)?
+    let root = std.json.Value.parse(response.stdout)?
+    root.get("value") ?? fail Failed { reason: "Missing response for $path" }
+}
+
+fn find(session: str, selector: str) -> str
+    needs { std.sys.Process } fails { Failed, std.sys.IoError, std.sys.Nonzero, std.json.Bad } {
+    let body = "{\"using\":\"css selector\",\"value\":${std.json.encode(selector)}}"
+    let el = request("POST", "$session/element", body)?
+    let key = el.get("element-6066-11e4-a52e-4f735466cecf") ?? fail Failed { reason: selector.clone() }
+    let id = key.as_str() ?? fail Failed { reason: selector.clone() }
+    "$session/element/$id"
+}
+
+fn keys(field: str, input: str, expected: str)
+    needs { std.sys.Process } fails { Failed, std.sys.IoError, std.sys.Nonzero, std.json.Bad } {
+    let _ = request("POST", "$field/value", "{\"text\":${std.json.encode(input)}}")?
+    let actual = request("GET", "$field/property/value", "")?.as_str() ?? ""
+    if actual != expected { fail Failed { reason: "Expected '$expected', got '$actual'" } }
+}
+
+fn run() needs { std.sys.Process, std.sys.Fs, std.sys.Env }
+    fails { Failed, std.sys.IoError, std.sys.Nonzero, std.json.Bad } {
+    let dir = std.sys.Env.var("CHROMEWEBDRIVER") ?? ""
+    let driver = if dir == "" { "chromedriver" } else { "$dir/chromedriver" }
+    let c = std.sys.command(driver)
+    c.args = ["--port=9515"]
+    c.stderr = .Inherit
+    let child = std.sys.spawn_stdin(c)?
+    defer std.sys.PipeChild.abort(move child)
+    let _ = request("GET", "/status", "")?
+    let options = r#"{"capabilities":{"alwaysMatch":{"timeouts":{"implicit":10000},"goog:chromeOptions":{"args":["--headless","--disable-dev-shm-usage"]}}}}"#
+    let created = request("POST", "/session", options)?
+    let key = created.get("sessionId") ?? fail Failed { reason: "No Chrome session" }
+    let id = key.as_str() ?? fail Failed { reason: "Invalid Chrome session" }
+    let session = "/session/$id"
+    defer { let _closed: Option<std.json.Value> = try request("DELETE", session, "") }
+    let path = std.sys.Fs.resolve(".build/Bloody-SQLite.html")?
+    let url = "file://$path"
+    let _ = request("POST", "$session/url", "{\"url\":${std.json.encode(url)}}")?
+    let _ = find(session, "aside [data-op=table].active")?
+    let _ = find(session, "#pad.ready #syntax .kw")?
+    let sql = find(session, "#sql")?
+    keys(sql, "\u{e009}a\u{e000}SELECT ti", "SELECT ti")?
+    keys(sql, "\u{e009}\u{e00d}\u{e000}", "SELECT ti")?
+    let _ = find(session, "#offers [role=option]")?
+    keys(sql, "\u{e004}", "SELECT title")?
+    keys(sql, "\u{e009}z\u{e000}", "SELECT ti")?
+    keys(sql, "\u{e009}y\u{e000}", "SELECT title")?
+}
+
+pub fn main() -> u8 needs { std.sys.Process, std.sys.Fs, std.sys.Env, std.sys.Stdio } {
+    try {
+        run()?
+        std.sys.Stdio.write_out("Bloody Editor highlighting, completion, undo and redo passed.\n")?
+        0
+    } catch {
+        Failed { reason } => { std.sys.Stdio.eprintln(reason); 1 }
+        std.sys.Nonzero { output } => { std.sys.Stdio.eprintln(output.stderr); 1 }
+        std.sys.IoError { path, .. } => { std.sys.Stdio.eprintln("I/O error for $path"); 1 }
+        std.json.Bad { .. } => { std.sys.Stdio.eprintln("Invalid WebDriver response"); 1 }
+    }
+}

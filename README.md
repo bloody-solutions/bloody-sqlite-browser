@@ -4,6 +4,12 @@ Browse SQLite files on Linux, macOS or offline in a browser. Both clients use th
 
 [Open the playground](https://bloody-solutions.github.io/bloody-sqlite-browser/play/) or [try a query](https://bloody-solutions.github.io/bloody-sqlite-browser/play/?example=recent). Change the year from 2000 to 1950 to include *The Country Girls*.
 
+## SQL editor
+
+[Bloody Editor](https://github.com/bloody-solutions/bloody-editor) highlights SQL and suggests keywords, functions, table names and columns from the selected table in the playground and new `make web` builds. The v0.2.0 download keeps its original input.
+
+In the sample, replace the query with `SELECT ti`. Press Tab to complete `title`, add ` FROM books`, then press Ctrl/Cmd+Enter. Open suggestions with **Suggest** or Ctrl+Space. Use the arrow keys to choose, Tab to accept and Esc to dismiss. Undo with Ctrl/Cmd+Z and redo with Ctrl/Cmd+Shift+Z.
+
 ## Before you edit
 
 - **Browser** edits stay in memory on your device. Your original stays unchanged. Download a copy before refreshing or closing the tab. Hiding the [inline playground](https://bloody-solutions.github.io/bloody-sqlite-browser/) keeps your session.
@@ -37,14 +43,7 @@ The offline HTML includes WASM. The separate module is for developers. See the [
 
 ## Build and test
 
-- Install [Blood 0.0.30](https://github.com/anomalyco/blood/releases/tag/v0.0.30) and Git. Run `blood pkg lock` and `make -j2 check` for the native tests and release build.
-- Build hosts are macOS 26 arm64 and Ubuntu 24.04 x86-64. [CI](.github/workflows/packages.yml) pins the Linux renderer.
-- macOS builds target Apple Silicon and need Xcode Command Line Tools 16.3+. Linux builds need Clang 19 and the [Blood UI dependencies](https://github.com/anomalyco/blood/blob/v0.0.30/pkg/ui/README.md). Headless tests work without Vulkan.
-- For `make web` on Ubuntu, use Node 24, npm, Clang and LLD 19, sqlite3 and Chrome. Add `/usr/lib/llvm-19/bin` to PATH. Set `CHROME` for a custom executable path.
-- `make report` compares both clients with sqlite3 on Ubuntu. The [Blood report](report.blood) updates [BENCHMARKS.md](BENCHMARKS.md) only when outputs match.
-
-## Public interface
-
 - The desktop CLI is `bloody-sqlite-browser [DB]` or `bloody-sqlite-browser --version`. The optional path opens read-only. The app exports no public library API.
-- `--bench DB SQL` is a test hook for the SQL pane. It prints simple rows as TSV and refuses truncated results.
-- Both clients follow SemVer. Release builds require matching manifest versions and tests on every target. Never move a published tag.
+- Install [Blood 0.0.30](https://github.com/anomalyco/blood/releases/tag/v0.0.30) and Git. Run `blood pkg lock` and `make -j2 check` for the native tests and release build.
+- See the [build guide](https://github.com/bloody-solutions/bloody-sqlite-browser/blob/main/BUILD.md) for desktop and WebAssembly prerequisites, including ChromeDriver for the offline editor test.
+- `make report` compares both clients with sqlite3 on Ubuntu. The [Blood report](report.blood) updates [BENCHMARKS.md](BENCHMARKS.md) only when outputs match.
