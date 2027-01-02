@@ -46,6 +46,8 @@ fn complete(word: str, tables: Vec<str>, columns: Vec<str>, explicit: bool) -> V
     collect(mut c, tables, 4i32)
     let table_end = c.labels.len()
     collect(mut c, WORDS.split(" "), 0i32)
+    let function_start = c.labels.len()
+    collect(mut c, CALLS.split(" "), 0i32)
     let needle = std.utf16.utf8_to_utf16(word)
     let order = Vec.filled<u32>(c.labels.len(), 0u32)
     let n = editor.rank(c.units.view_of(), needle.view_of(), c.metadata.view_of(), explicit, mut order.view_of_mut())
@@ -53,7 +55,8 @@ fn complete(word: str, tables: Vec<str>, columns: Vec<str>, explicit: bool) -> V
     for j in 0..n.to_u64() {
         let i = order[j].to_u64()
         let label = c.labels[i]
-        let kind = if i < column_end { "column" } else if i < table_end { "table" } else { "keyword" }
+        let kind = if i < column_end { "column" } else if i < table_end { "table" }
+            else if i < function_start { "keyword" } else { "function" }
         let insert = if i < table_end { identifier_text(label) } else { label.clone() }
         let folded = std.text.ascii_lower_str(insert)
         let duplicate = false
@@ -71,7 +74,8 @@ test "schema matches lead, duplicates collapse and punctuation stays inside iden
     let options = complete("ti", ["Titles", "titles"], ["title", "TITLE"], false)
     assert options[0].kind == "column" && options[0].insert == "title"
     assert options[1].kind == "table" && options[1].insert == "Titles"
-    assert options[2].kind == "keyword"
+    assert options[2].kind == "keyword" || options[2].kind == "function"
+    assert complete("tot", [], [], false)[0].kind == "function"
     assert complete("sel", [], [], false)[0].insert == "SELECT"
     assert complete("", [], [], false).len() == 0
     assert complete("", [], [], true).len() == 6
