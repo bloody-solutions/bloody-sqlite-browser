@@ -1,0 +1,86 @@
+namespace query_pad
+
+@derive(std.Json)
+struct Input {
+    text: str
+    before: u32
+    after: u32
+    anchor: u32
+    head: u32
+    group: u32
+}
+
+@derive(std.Json)
+struct Frame {
+    text: str
+    html: str
+    anchor: u32
+    head: u32
+    undo: bool
+    redo: bool
+    lines: u32
+}
+
+struct Pad {
+    doc: u64 = 0
+    size: u32 = 0
+    reply: std.bytes.Bytes = std.bytes.Bytes.new()
+}
+
+fn contents(p: Pad) -> Vec<u16> {
+    let buf = Vec.filled<u16>(p.size.to_u64(), 0u16)
+    let _ = editor.read(p.doc, 0, mut buf.view_of_mut())
+    move buf
+}
+
+// Record only the changed range. Both the DOM and Bloody Editor count UTF-16 units.
+fn change(mut p: Pad, input: Input, mut meta: [u32]) {
+    let old = contents(p)
+    let next = std.utf16.utf8_to_utf16(input.text)
+    let start = 0u64
+    let a = old.len()
+    let b = next.len()
+    while start < a && start < b && old[start] == next[start] { start += 1 }
+    while a > start && b > start && old[a-1] == next[b-1] { a -= 1; b -= 1 }
+    if start == a && start == b {
+        editor.select(p.doc, input.anchor, input.head, mut meta)
+        return
+    }
+    if input.before <= p.size && input.after <= p.size {
+        editor.select(p.doc, input.before, input.after, mut meta)
+    }
+    let _ = editor.replace(p.doc, start.to_u32(), a.to_u32(), next[start..b],
+        input.anchor, input.head, input.group, mut meta)
+}
+
+fn update(mut p: Pad, op: str, input: Input) -> Frame {
+    let meta = [0u32; 6]
+    if op == "load" || p.doc == 0 {
+        if p.doc != 0 { editor.destroy(p.doc) }
+        let units = std.utf16.utf8_to_utf16(input.text)
+        p.doc = editor.create(units.view_of(), input.anchor, input.head, mut meta)
+    } else if op == "undo" || op == "redo" {
+        let _ = editor.replay(p.doc, op == "redo", mut meta)
+    } else { change(mut p, input, mut meta) }
+    p.size = meta[0]
+    let text = std.utf16.utf16_to_utf8_lossy(contents(p).view_of())
+    let html = if text.len() <= 131072 { paint(text) } else { escape_sql_text(text) }
+    Frame { text: move text, html: move html, anchor: meta[2], head: meta[3],
+        undo: meta[4] > 0, redo: meta[5] > 0, lines: meta[1] }
+}
+
+test "one undo restores the selection and a database change clears history" {
+    let p = Pad {}
+    let e = Input { text: "SELECT 📚", before: 0, after: 0, anchor: 7, head: 9, group: 0 }
+    let _ = update(mut p, "load", e)
+    e.before = 7; e.after = 9; e.anchor = 8; e.head = 8; e.group = 3
+    e.text = "SELECT 4"
+    let _ = update(mut p, "edit", e)
+    e.before = 8; e.after = 8; e.anchor = 9; e.head = 9; e.text = "SELECT 42"
+    assert update(mut p, "edit", e).undo
+    let back = update(mut p, "undo", e)
+    assert back.text == "SELECT 📚" && back.anchor == 7 && back.head == 9 && back.redo
+    assert update(mut p, "redo", e).text == "SELECT 42"
+    assert !update(mut p, "load", e).undo
+    editor.destroy(p.doc)
+}
