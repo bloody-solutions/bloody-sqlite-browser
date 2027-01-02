@@ -1,0 +1,56 @@
+namespace query_pad
+
+// Reuse the web client's existing message ABI in a separate, local WASM instance.
+@derive(std.Json)
+struct Context {
+    word: str
+    tables: Vec<str>
+    columns: Vec<str>
+    explicit: bool
+}
+
+fn dispatch(mut p: Pad, op: str, payload: str) -> str fails { std.json.Bad } {
+    if op == "suggest" {
+        let info = std.json.decode<Context>(payload)?
+        return std.json.encode(complete(info.word, info.tables, info.columns, info.explicit))
+    }
+    let input = std.json.decode<Input>(payload)?
+    std.json.encode(update(mut p, op, input))
+}
+
+@export("client_create")
+pub fn create() -> u64 { std.hot.box_new(Pad {}) }
+
+@export("client_event")
+pub fn event(h: u64, op: [u8], arg: [u8], _seed: [u8], _ms: i64) -> u32 {
+    let p = std.hot.box_take<Pad>(h)
+    p.reply.clear()
+    try {
+        let result = dispatch(mut p, std.text.from_utf8_slice(op) ?? "", std.text.from_utf8_slice(arg) ?? "")?
+        p.reply.push_byte(1)
+        p.reply.push_str(result)
+    } catch { _ => { p.reply.push_byte(2); p.reply.push_str("Invalid editor input") } }
+    let n = p.reply.len().to_u32()
+    std.hot.box_put<Pad>(h, move p)
+    n
+}
+
+@export("client_read")
+pub fn read(h: u64, mut out: [u8]) -> u32 {
+    let p = std.hot.box_take<Pad>(h)
+    let n = p.reply.len()
+    if n <= out.len() {
+        let _ = std.slice.copy_bytes(mut out, p.reply.view_of())
+        p.reply.clear()
+    }
+    std.hot.box_put<Pad>(h, move p)
+    n.to_u32()
+}
+
+test "the browser receives safe markup and unmodified SQL" {
+    let p = Pad {}
+    let json = r#"{"text":"select '<b>'","before":0,"after":0,"anchor":0,"head":0,"group":0}"#
+    let frame = std.json.decode<Frame>(dispatch(mut p, "load", json)?)?
+    assert frame.text == "select '<b>'" && frame.html.contains("&lt;b&gt;")
+    editor.destroy(p.doc)
+}
