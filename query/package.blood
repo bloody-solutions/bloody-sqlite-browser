@@ -1,0 +1,17 @@
+Package {
+    name: "query_pad"
+    entry: "query_pad.create"
+    toolchain: "0.0.30"
+    ffi: Ffi { symbols: ["client_*"] }
+    deps: [
+        Dep {
+            name: "editor"
+            source: .Git {
+                url: "https://github.com/bloody-solutions/bloody-editor.git"
+                rev: "8528a400e34355bada3baa7ebf5594c03849dd47"
+                path: "core"
+            }
+            allow_ffi: true
+        }
+    ]
+}
