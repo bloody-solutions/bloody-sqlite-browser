@@ -15,7 +15,7 @@
 [data-theme=light] #pad.ready #sql { caret-color:var(--ink,#29252c) }
 #sql::selection { background:#bc586859; color:inherit }
 #pad #numbers { width:52px; text-align:right; color:var(--muted); border-right:1px solid var(--line); padding-bottom:40px }
-#code #syntax { color:inherit; padding-right:40px; padding-bottom:40px }
+#code #syntax { clip-path:inset(0 0 0 52px); color:inherit; padding-right:40px; padding-bottom:40px }
 #syntax .kw { color:var(--red) }
 #syntax .str { color:#8ddbac }
 #syntax .num { color:#e4b7ff }
@@ -48,6 +48,7 @@
   #edit-tools kbd { display:none }
   #edit-tools:not([hidden]) { padding-inline:5px }
   #edit-tools button { padding:8px 6px }
+  #code #syntax { clip-path:inset(0 0 0 40px) }
   #pad #numbers { width:40px; padding-right:9px; padding-left:0 }
   #pad.ready #sql, #code #syntax { padding-left:50px }
 }
