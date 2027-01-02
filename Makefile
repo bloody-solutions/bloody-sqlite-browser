@@ -46,6 +46,7 @@ web-core:
 web-test: web-core
 	mkdir -p .build
 	cd .build && node ../web/package.mjs $(VERSION)
+	$(MAKE) -C query
 	test "$$(sqlite3 .build/copy.db 'PRAGMA integrity_check')" = ok
 	npm install --no-save --ignore-scripts --prefix web playwright-core@1.56.1
 	cd .build && node ../web/smoke.mjs
